@@ -291,10 +291,7 @@ class GiveawayHopper extends Website {
         tasks: this.tasks
       });
 
-      GM_setValue(`giveawayHopperTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`giveawayHopperTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
       debug('任务分类失败', {

@@ -46,11 +46,15 @@ The content of this page is translated through Google translation. If the descri
 2. After the page is loaded, the function button is displayed in the upper right corner (customizable position);
 3. Click `DoTask` to complete [supported tasks](#supported-sites-and-tasks), and click `UndoTask` to cancel the previous tasks.
 
+If a social platform fails to initialize, the batch skips that platform and continues with the available tasks. The log identifies which platform was skipped.
+
 > ps. The specific function and description of each button can be customized in [Settings Page](https://auto-task.hclonely.com/setting.html).
 
 ## Supported sites and tasks
 
 **The following functions are all enabled by default. For details, please refer to the [Settings page](https://auto-task.hclonely.com/setting.html)**
+
+In Global Settings, expand **All websites** beside a social task type. The first time you switch to **Selected websites only**, every current site is checked. Uncheck any sites you want to exclude. Even after you save **All websites**, switching back restores your last selection, including an empty selection. Doing and undoing tasks each remember their own sites. **All websites** includes newly supported sites. Select **History page** to allow that operation from task history. The **Verify tasks** button can still verify tasks you completed manually.
 
 ### Freeanywhere
 

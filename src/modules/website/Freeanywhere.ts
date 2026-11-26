@@ -263,10 +263,7 @@ class FreeAnyWhere extends Website {
           tasks: this.tasks,
           tasksForUndo
         });
-        GM_setValue(`fawTasks-${this.giveawayId}`, {
-          tasks: tasksForUndo,
-          time: new Date().getTime()
-        });
+        this.saveUndoHistory(`fawTasks-${this.giveawayId}`, tasksForUndo);
       } else {
         debug('任务分类结果', {
           verifyTasks: this.verifyTasks

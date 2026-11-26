@@ -8,6 +8,10 @@
  */
 
 export interface GlobalOptions {
+  // 缺少键表示允许所有网站。空列表表示没有选中任何网站。
+  taskWebsites: Record<string, string[]>,
+  // 全部网站模式下保留的上次选择，仅用于设置表单回显。
+  rememberedTaskWebsites: Record<string, string[]>,
   doTask: {
     // instagram: {
     //   users: boolean

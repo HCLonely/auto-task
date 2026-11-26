@@ -31,20 +31,22 @@ const ICONS: Record<IconKeys, string> = {
   '[AutoTask]': AutoTask
 };
 
-type StatusKind = 'loading' | 'success' | 'error' | 'warning' | 'info';
+type StatusKind = 'loading' | 'success' | 'error' | 'warning' | 'info' | 'skipped';
 const STATUS_ICONS: Record<StatusKind, string> = {
   loading: '',
   success: '✅️',
   error: '❌️',
   warning: '⚠️',
-  info: '❓️'
+  info: '❓️',
+  skipped: '⏭️'
 };
 const STATUS_LABELS: Record<StatusKind, string> = {
   loading: 'logLoading',
   success: 'logSuccess',
   error: 'logError',
   warning: 'logWarning',
-  info: 'unKnown'
+  info: 'unKnown',
+  skipped: 'moduleSkipped'
 };
 
 /**
@@ -118,6 +120,8 @@ export interface logStatus {
    * @returns 可继续更新同一条日志的状态控制器。
    */
   info: (text?: string, html?: boolean) => logStatus;
+  /** 标记已跳过的任务，并将说明作为纯文本显示。 */
+  skipped: (text: string) => logStatus;
   /**
    * 更新界面视图。
    *
@@ -501,6 +505,9 @@ const echoLog = ({
     info: () => {
       return emptyStatus;
     },
+    skipped: () => {
+      return emptyStatus;
+    },
     /**
      * 更新界面视图。
      *
@@ -653,6 +660,11 @@ const echoLog = ({
         this.font?.attr('class', 'log-status info');
         html ? this.font?.html(text) : this.font?.text(text);
         setState('info');
+        return this;
+      },
+      skipped(text) {
+        this.font?.attr('class', 'log-status info').text(text);
+        setState('skipped');
         return this;
       },
       /**

@@ -11,6 +11,7 @@ import __ from './tools/i18n';
 import throwError from './tools/throwError';
 import { stringToColour } from './tools/tools';
 import { globalOptions } from './globalOptions';
+import { bindWebsitePickers, readWebsitePickers, renderWebsitePicker } from './taskWebsitePicker';
 import { debug } from './tools/debug';
 
 /**
@@ -137,7 +138,7 @@ const generateFormRow = (
         <tr style="background-color: ${backgroundColor}">
           ${header}
           <td>${__(option)}</td>
-          <td>
+          <td colspan="2">
             <label>
               <input type="checkbox" name="${type}.${option}"${data ? ' checked="checked"' : ''}/>
               <span><i></i></span>
@@ -155,7 +156,7 @@ const generateFormRow = (
       <tr style="background-color: ${backgroundColor}">
         ${header}
         <td>${__(option)}</td>
-        <td>
+        <td colspan="2">
           <input class="editOption" type="text" name="${type}.${option}" value="${data}"/>
         </td>
       </tr>`;
@@ -166,17 +167,19 @@ const generateFormRow = (
     option,
     dataKeys: Object.keys(data)
   });
-  return Object.entries(data as Record<string, boolean>).map(([socialType, value]) => {
+  return Object.entries(data as Record<string, boolean>).map(([socialType, value], index) => {
+    const key = `${type}.${option}.${socialType}`;
     return `
     <tr style="background-color: ${stringToColour(option)}66">
-      ${isFirstOption ? `<th rowspan="${totalOptions}" style="background-color: ${headerBackgroundColor}">${__(type)}</th>` : ''}
+      ${isFirstOption && index === 0 ? `<th rowspan="${totalOptions}" style="background-color: ${headerBackgroundColor}">${__(type)}</th>` : ''}
       <td>${option}.${__(socialType)}</td>
       <td>
         <label>
-          <input type="checkbox" name="${type}.${option}.${socialType}"${value ? ' checked="checked"' : ''}/>
+          <input type="checkbox" name="${key}"${value ? ' checked="checked"' : ''}/>
           <span><i></i></span>
         </label>
       </td>
+      <td class="task-website-cell">${renderWebsitePicker(key, globalOptions.taskWebsites[key], globalOptions.rememberedTaskWebsites[key])}</td>
     </tr>`;
   })
     .join('');
@@ -190,6 +193,9 @@ const generateFormRow = (
 const generateGlobalOptionsForm = (): string => {
   debug('开始生成全局选项表单');
   const formRows = Object.entries(globalOptions).map(([type, data1]) => {
+    if (type === 'taskWebsites' || type === 'rememberedTaskWebsites') {
+      return '';
+    }
     debug('处理选项类型', {
       type,
       optionsCount: Object.keys(data1).length
@@ -216,6 +222,7 @@ const generateGlobalOptionsForm = (): string => {
             <td>${__('type')}</td>
             <td>${__('option')}</td>
             <td>${__('value')}</td>
+            <td>${__('enabledWebsites')}</td>
           </tr>
         </thead>
         <tbody>
@@ -250,10 +257,11 @@ const saveData = (root: ParentNode = document): boolean => {
     const data = processFormData(formData);
 
     debug('开始更新全局选项');
-    $.makeArray($(form).find('input')).forEach((element) => {
+    $.makeArray($(form).find('input[name]')).forEach((element) => {
       updateGlobalOption(element, data);
     });
 
+    Object.assign(globalOptions, readWebsitePickers(form));
     GM_setValue('globalOptions', globalOptions);
     debug('全局选项保存完成');
 
@@ -288,6 +296,9 @@ const changeGlobalOptions = (showType: ShowType): void => {
       showDialog({
         title: __('globalOptions'),
         html: formHtml,
+        onOpen: ({ root }) => {
+          bindWebsitePickers(root);
+        },
         showConfirmButton: true,
         confirmButtonText: __('save'),
         showCancelButton: true,
@@ -317,6 +328,7 @@ const changeGlobalOptions = (showType: ShowType): void => {
     } else {
       debug('使用页面内显示选项');
       $('body').append(`<h2>${__('globalOptions')}</h2>${formHtml}`);
+      bindWebsitePickers(document);
     }
   } catch (error) {
     debug('显示全局选项配置界面时发生错误', {

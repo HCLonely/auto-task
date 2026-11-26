@@ -262,10 +262,7 @@ class Givekey extends Website {
         }));
 
       debug('保存任务信息');
-      GM_setValue(`gkTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`gkTasks-${this.giveawayId}`, tasksForUndo);
 
       return true;
     } catch (error) {

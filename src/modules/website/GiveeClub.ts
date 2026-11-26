@@ -288,10 +288,7 @@ class GiveeClub extends GiveawaySu {
         }));
 
       debug('保存任务信息');
-      GM_setValue(`gcTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`gcTasks-${this.giveawayId}`, tasksForUndo);
 
       return true;
     } catch (error) {

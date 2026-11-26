@@ -267,10 +267,7 @@ class Prys extends Website {
       if (window.DEBUG) {
         console.log('%cAuto-Task[Debug]:', 'color:blue', JSON.stringify(this));
       }
-      GM_setValue(`prysTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`prysTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
       debug('任务分类失败', {

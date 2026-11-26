@@ -297,10 +297,7 @@ class Keyhub extends Website {
         console.log('%cAuto-Task[Debug]:', 'color:blue', JSON.stringify(this));
       }
       debug('保存任务信息');
-      GM_setValue(`khTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`khTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
       debug('任务分类失败', {

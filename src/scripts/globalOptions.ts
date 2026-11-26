@@ -78,6 +78,8 @@ import type { GlobalOptions } from './globalOptions.types';
  * @property {boolean} other.receivePreview - 是否接收预览。
  */
 const defaultGlobalOptions: GlobalOptions = {
+  taskWebsites: {},
+  rememberedTaskWebsites: {},
   doTask: {
 
     // instagram: {
@@ -252,6 +254,33 @@ const isObject = (value: unknown): value is object => {
  *
  * @type {GlobalOptions} 完整的全局配置对象
  */
-const globalOptions = deepMerge(defaultGlobalOptions, userDefinedGlobalOptions);
+const {
+  taskWebsites, rememberedTaskWebsites, ...otherOptions
+} = userDefinedGlobalOptions;
+const globalOptions = deepMerge(defaultGlobalOptions, otherOptions);
+
+// 范围是稀疏映射，需单独读取，因为 deepMerge 只合并默认配置中的键。
+const normalizeWebsiteScopes = (stored?: GlobalOptions['taskWebsites']): GlobalOptions['taskWebsites'] => {
+  const scopes: GlobalOptions['taskWebsites'] = {};
+  if (!isObject(stored)) {
+    return scopes;
+  }
+  for (const action of ['doTask', 'undoTask'] as const) {
+    for (const [platform, options] of Object.entries(defaultGlobalOptions[action])) {
+      for (const option of Object.keys(options)) {
+        const key = `${action}.${platform}.${option}`;
+        const sites = stored[key];
+        if (Array.isArray(sites) && sites.every((site) => {
+          return typeof site === 'string';
+        })) {
+          scopes[key] = [...new Set(sites)];
+        }
+      }
+    }
+  }
+  return scopes;
+};
+globalOptions.taskWebsites = normalizeWebsiteScopes(taskWebsites);
+globalOptions.rememberedTaskWebsites = normalizeWebsiteScopes(rememberedTaskWebsites);
 
 export { globalOptions };

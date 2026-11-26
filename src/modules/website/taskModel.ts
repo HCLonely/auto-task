@@ -8,6 +8,47 @@
  */
 
 import type { LegacyWebsiteTasks, WebsiteSocialPayload, WebsiteStoredTasksInput, WebsiteTask } from './types';
+import type { GlobalOptions } from '../../scripts/globalOptions.types';
+
+// 与社交客户端使用同一组选项：鉴赏家赞同与关注共用 curators，VK 的动作共用 names。
+const taskOptionNames: Record<string, string> = {
+  'steam.group': 'groups',
+  'steam.officialGroup': 'officialGroups',
+  'steam.wishlist': 'wishlists',
+  'steam.follow': 'follows',
+  'steam.forum': 'forums',
+  'steam.workshop': 'workshops',
+  'steam.workshopVote': 'workshopVotes',
+  'steam.curator': 'curators',
+  'steam.curatorLike': 'curators',
+  'steam.announcement': 'announcements',
+  'steam.license': 'licenses',
+  'steam.playtime': 'playTime',
+  'steam.playtest': 'playtests',
+  'reddit.post': 'reddits',
+  'twitch.channel': 'channels',
+  'twitter.user': 'users',
+  'twitter.retweet': 'retweets',
+  'vk.user': 'names',
+  'vk.like': 'names',
+  'youtube.channel': 'channels',
+  'youtube.like': 'likes'
+};
+
+/** 只对具有相应设置的社交动作应用站点范围。 */
+export const isWebsiteTaskEnabled = (
+  task: WebsiteTask, action: 'do' | 'undo', website: string, options: GlobalOptions
+): boolean => {
+  const option = taskOptionNames[`${task.social}.${task.type}`];
+  if (!option) {
+    return true;
+  }
+  const section = action === 'do' ? 'doTask' : 'undoTask';
+  const flags: Record<string, Record<string, boolean>> = options[section];
+  const sites = options.taskWebsites?.[`${section}.${task.social}.${option}`];
+  return flags?.[task.social]?.[option] !== false && (sites === undefined || sites.includes(website));
+};
+
 const LEGACY_TYPE_MAP: Record<string, string> = {
   groupLinks: 'group',
   officialGroupLinks: 'officialGroup',

@@ -7,6 +7,7 @@
  * @Description  : 整合website相关
  */
 
+import { websiteNames } from './websiteNames';
 import FreeAnyWhere from './Freeanywhere';
 import { GiveawaySu } from './Giveawaysu';
 import Indiedb from './Indiedb';
@@ -85,9 +86,27 @@ type WebsiteType = FreeAnyWhere |
  *
  * 这些网站类型用于后续的抽奖操作和管理。
  */
-const Websites: Array<WebsitesType> = [
-  FreeAnyWhere, GiveawaySu, Indiedb, Keyhub, Givekey, GiveeClub, OpiumPulses, Keylol, Opquests, Gleam, SweepWidget, Setting, History, GiveawayHopper, Prys, FreeRu
-];
+const websiteClasses = {
+  FreeAnyWhere,
+  GiveawaySu,
+  Indiedb,
+  Keyhub,
+  Givekey,
+  GiveeClub,
+  OpiumPulses,
+  Keylol,
+  Opquests,
+  Gleam,
+  SweepWidget,
+  Setting,
+  History,
+  GiveawayHopper,
+  Prys,
+  FreeRu
+};
+const Websites: Array<WebsitesType> = websiteNames.map((name) => {
+  return websiteClasses[name];
+});
 
 export { Websites, FreeAnyWhere, GiveawaySu, Indiedb, Keyhub, Givekey, GiveeClub, OpiumPulses, Keylol, Opquests, Gleam, SweepWidget, Setting, History, GiveawayHopper, Prys, FreeRu };
 export type { WebsiteType, WebsitesType };

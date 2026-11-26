@@ -7,8 +7,7 @@
  * @Description  : 网站类
  */
 
-import type { WebsiteSocialPayload, WebsiteTask, bindReturn, socialInitialized } from './types';
-import type { MonkeyXhrDetails } from '../../scripts/tools/httpRequest.types';
+import type { WebsiteSocialPayload, WebsiteStoredTasksInput, WebsiteTask, socialInitialized, steamWebTasks } from './types';
 import { globalOptions } from '../../scripts/globalOptions';
 import throwError from '../../scripts/tools/throwError';
 import type Reddit from '../social/reddit';
@@ -26,12 +25,28 @@ import { debug } from '../../scripts/tools/debug';
 import {
   getSocialPayloadEntry,
   getGFFPayloadEntry,
+  isWebsiteTaskEnabled,
+  normalizeStoredTasks,
   partitionTasksForExecution,
   selectTasksForAction,
   toSocialPayload,
   toGFFPayload,
   uniqueWebsiteTasks
 } from './taskModel';
+
+const socialPlatforms = {
+  reddit: 'Reddit',
+  twitch: 'Twitch',
+  twitter: 'Twitter',
+  vk: 'VK',
+  youtube: 'YouTube'
+};
+
+type SocialPlatform = keyof typeof socialPlatforms;
+
+const steamCommunityLinks = new Set<keyof steamWebTasks>([
+  'groupLinks', 'officialGroupLinks', 'forumLinks', 'workshopLinks', 'workshopVoteLinks'
+]);
 
 /**
  * Website 类用于管理社交媒体任务的初始化和切换。
@@ -73,10 +88,6 @@ abstract class Website {
     steam?: ReturnType<typeof createSteamGFF>;
     youtube?: ReturnType<typeof createYoutubeGFF>;
   } = {};
-  protected steamTaskType = {
-    steamStore: false,
-    steamCommunity: false
-  };
   protected social: {
     // instagram?: Instagram
     reddit?: Reddit
@@ -85,14 +96,6 @@ abstract class Website {
     vk?: Vk
     youtube?: Youtube
     steam?: Steam
-    /**
-     * 访问指定任务链接。
-     *
-     * @param link - 任务目标链接。
-     * @param options - 本次操作的配置选项；可省略。
-     * @returns Promise，完成后返回操作结果；成功或无需重复处理时为 true，失败时为 false。
-     */
-    visitLink?: (link: string, options?: MonkeyXhrDetails) => Promise<boolean>
   } = {};
 
   // constructor(EventEmitter: EventEmitter3) {
@@ -122,247 +125,87 @@ abstract class Website {
    */
   abstract init(): boolean | 'skip' | Promise<boolean | 'skip'>;
 
-  /**
-   * 绑定方法的私有异步方法
-   *
-   * @remarks
-   * 该方法用于绑定指定名称的任务，并等待初始化的 Promise 完成。
-   * 如果初始化成功，则返回包含名称和结果的对象；如果发生错误，则记录错误信息并返回结果为 false 的对象。
-   *
-   * @param name - 绑定的名称。
-   * @param init - 初始化的 Promise，可能返回 true、false 或 'skip'。
-   * @returns 返回一个包含名称和结果的对象。
-   */
-  async #bind(name: string, init: Promise<boolean | 'skip'>): Promise<bindReturn> {
+  /** 将客户端创建和授权检查的异常限制在本次初始化内。 */
+  async #tryInit(name: string, initialize: () => Promise<boolean>): Promise<boolean> {
     try {
-      debug('开始绑定社交媒体', {
-        name
-      });
-      const result = await init;
-      debug('绑定结果', {
-        name,
-        result
-      });
-      return {
-        name,
-        result
-      };
+      if (await initialize()) {
+        return true;
+      }
     } catch (error) {
-      debug('绑定失败', {
+      debug('社交平台初始化异常', {
         name,
         error
       });
-      throwError(error as Error, 'Website.bind');
-      return {
-        name,
-        result: false
-      };
     }
+    echoLog({}).skipped(__('skipFailedSocialInit', name));
+    return false;
   }
 
-  /**
-   * 初始化社交媒体的方法
-   *
-   * @remarks
-   * 该方法根据传入的操作类型初始化社交媒体任务。
-   * 检查每种社交媒体类型（如 Instagram、Reddit、Twitch、Twitter、VK 和 YouTube）是否有待处理的任务。
-   * 如果存在待处理的任务且社交媒体尚未初始化，则创建相应的社交媒体实例并调用其初始化方法。
-   * 所有初始化操作的结果将通过 Promise.all 进行处理，最终返回所有操作的成功状态。
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @param payload - 已转换的社交任务 payload。
-   * @returns 如果初始化成功，则返回 true；否则返回 false。
-   */
+  async #runGFF<T>(
+    name: string, payload: T,
+    getClient: () => { init(): Promise<boolean>; do(tasks: T): Promise<SocialTaskResult> }
+  ): Promise<SocialTaskResult> {
+    let client: ReturnType<typeof getClient> | undefined;
+    const ready = await this.#tryInit(name, () => {
+      client = getClient();
+      return client.init();
+    });
+    return ready && client ? client.do(payload) : false;
+  }
+
+  /** 并行检查本批任务所需的平台，并缓存已通过的授权状态。 */
   protected async initSocial(payload: WebsiteSocialPayload): Promise<boolean> {
-    try {
-      const options = JSON.stringify([globalOptions.doTask, globalOptions.undoTask, globalOptions.ASF, globalOptions.other.twitterVerifyId, globalOptions.other.youtubeVerifyChannel, GM_getValue('whiteList', {})]);
-      if (this.socialOptions && this.socialOptions !== options) {
-        for (const platform of ['steam', 'reddit', 'twitch', 'twitter', 'vk', 'youtube'] as const) {
-          this.social[platform]?.dispose();
-          delete this.social[platform];
-        }
-        for (const key of Object.keys(this.socialInitialized) as Array<keyof typeof this.socialInitialized>) {
-          this.socialInitialized[key] = false;
-        }
+    const options = JSON.stringify([globalOptions.doTask, globalOptions.undoTask, globalOptions.ASF, globalOptions.other.twitterVerifyId, globalOptions.other.youtubeVerifyChannel, GM_getValue('whiteList', {})]);
+    if (this.socialOptions && this.socialOptions !== options) {
+      for (const platform of ['steam', ...Object.keys(socialPlatforms) as SocialPlatform[]] as const) {
+        this.social[platform]?.dispose();
+        delete this.social[platform];
       }
-      this.socialOptions = options;
-      debug('开始初始化社交媒体');
-      const pro = [];
-      this.steamTaskType = {
-        steamStore: false,
-        steamCommunity: false
-      };
-
-      // // 检查 Instagram 任务
-      // if (tasks.instagram) {
-      //   const hasInstagram = Object.values(tasks.instagram).reduce((total, arr) => [...total, ...arr]).length > 0;
-      //   debug('检查 Instagram 任务', { hasInstagram });
-      //   if (hasInstagram && (!this.socialInitialized.instagram || !this.social.instagram)) {
-      //     debug('初始化 Instagram');
-      //     this.social.instagram = new Instagram();
-      //     pro.push(this.#bind('instagram', this.social.instagram.init()));
-      //   }
-      // }
-
-      // 检查 Reddit 任务
-      if (payload.reddit) {
-        const hasReddit = Object.values(payload.reddit).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length > 0;
-        debug('检查 Reddit 任务', {
-          hasReddit
-        });
-        if (hasReddit && (!this.socialInitialized.reddit || !this.social.reddit)) {
-          debug('初始化 Reddit');
-          this.social.reddit?.dispose();
-          this.social.reddit = createReddit();
-          pro.push(this.#bind('reddit', this.social.reddit.init()));
-        }
+      for (const key of Object.keys(this.socialInitialized) as Array<keyof typeof this.socialInitialized>) {
+        this.socialInitialized[key] = false;
       }
-
-      // 检查 Twitch 任务
-      if (payload.twitch) {
-        const hasTwitch = Object.values(payload.twitch).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length > 0;
-        debug('检查 Twitch 任务', {
-          hasTwitch
-        });
-        if (hasTwitch && (!this.socialInitialized.twitch || !this.social.twitch)) {
-          debug('初始化 Twitch');
-          this.social.twitch?.dispose();
-          this.social.twitch = createTwitch();
-          pro.push(this.#bind('twitch', this.social.twitch.init()));
-        }
-      }
-
-      // 检查 Twitter 任务
-      if (payload.twitter) {
-        const hasTwitter = Object.values(payload.twitter).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length > 0;
-        debug('检查 Twitter 任务', {
-          hasTwitter
-        });
-        if (hasTwitter && (!this.socialInitialized.twitter || !this.social.twitter)) {
-          debug('初始化 Twitter');
-          this.social.twitter?.dispose();
-          this.social.twitter = createTwitter();
-          pro.push(this.#bind('twitter', this.social.twitter.init()));
-        }
-      }
-
-      // 检查 VK 任务
-      if (payload.vk) {
-        const hasVk = Object.values(payload.vk).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length > 0;
-        debug('检查 VK 任务', {
-          hasVk
-        });
-        if (hasVk && (!this.socialInitialized.vk || !this.social.vk)) {
-          debug('初始化 VK');
-          this.social.vk?.dispose();
-          this.social.vk = createVk();
-          pro.push(this.#bind('vk', this.social.vk.init()));
-        }
-      }
-
-      // 检查 YouTube 任务
-      if (payload.youtube) {
-        const hasYoutube = Object.values(payload.youtube).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length > 0;
-        debug('检查 YouTube 任务', {
-          hasYoutube
-        });
-        if (hasYoutube && (!this.socialInitialized.youtube || !this.social.youtube)) {
-          debug('初始化 YouTube');
-          this.social.youtube?.dispose();
-          this.social.youtube = createYoutube();
-          pro.push(this.#bind('youtube', this.social.youtube.init()));
-        }
-      }
-
-      // 检查 Steam 任务
-      if (payload.steam) {
-        const steamLength = Object.values(payload.steam).reduce((total, arr) => {
-          return [...total, ...arr];
-        }).length;
-        debug('检查 Steam 任务', {
-          steamLength
-        });
-        if (steamLength > 0) {
-          if (!this.social.steam) {
-            debug('创建 Steam 实例');
-            this.social.steam = createSteam();
-          }
-          const steamCommunityLength = Object.keys(payload.steam).map((type) => {
-            return (
-              ['groupLinks', 'officialGroupLinks', 'forumLinks', 'workshopLinks', 'workshopVoteLinks'].includes(type) ?
-                (payload.steam?.[type as keyof typeof payload.steam]?.length || 0) : 0);
-          })
-            .reduce((total, number) => {
-              return total + number;
-            }, 0);
-          debug('Steam 社区任务数量', {
-            steamCommunityLength
-          });
-          if (steamLength - steamCommunityLength > 0) {
-            this.steamTaskType.steamStore = true;
-            if (!this.socialInitialized.steamStore) {
-              debug('初始化 Steam 商店');
-              pro.push(this.#bind('steamStore', this.social.steam.init('store')));
-            }
-          }
-          if (steamCommunityLength > 0) {
-            this.steamTaskType.steamCommunity = true;
-            if (!this.socialInitialized.steamCommunity) {
-              debug('初始化 Steam 社区');
-              pro.push(this.#bind('steamCommunity', this.social.steam.init('community')));
-            }
-          }
-        }
-      }
-
-      // 处理链接任务
-      if (payload.links && payload.links.length > 0) {
-        debug('初始化链接访问', {
-          linksCount: payload.links.length
-        });
-        this.social.visitLink = visitLink;
-      }
-
-      debug('等待所有社交媒体初始化完成');
-      return await Promise.all(pro).then((result) => {
-        let checked = true;
-        for (const data of result) {
-          if (data.result) {
-            debug('社交媒体初始化成功', {
-              name: data.name
-            });
-            // @ts-ignore
-            this.socialInitialized[data.name] = data.result;
-          } else {
-            debug('社交媒体初始化失败', {
-              name: data.name
-            });
-            checked = false;
-          }
-        }
-        debug('社交媒体初始化完成', {
-          allSuccess: checked
-        });
-        return checked;
-      });
-    } catch (error) {
-      debug('初始化社交媒体失败', {
-        error
-      });
-      throwError(error as Error, 'Website.initSocial');
-      return false;
     }
+    this.socialOptions = options;
+
+    const initPlatform = async <P extends SocialPlatform>(
+      platform: P, create: () => NonNullable<Website['social'][P]>
+    ): Promise<boolean> => {
+      if (!payload[platform] || (this.socialInitialized[platform] === true && this.social[platform])) {
+        return true;
+      }
+      const ready = await this.#tryInit(socialPlatforms[platform], () => {
+        this.social[platform]?.dispose();
+        const client = create();
+        this.social[platform] = client;
+        return client.init();
+      });
+      this.socialInitialized[platform] = ready;
+      return ready;
+    };
+    const pending = [
+      initPlatform('reddit', createReddit),
+      initPlatform('twitch', createTwitch),
+      initPlatform('twitter', createTwitter),
+      initPlatform('vk', createVk),
+      initPlatform('youtube', createYoutube)
+    ];
+
+    const steamLinks = Object.keys(payload.steam ?? {}) as Array<keyof steamWebTasks>;
+    for (const area of ['store', 'community'] as const) {
+      const key = area === 'store' ? 'steamStore' : 'steamCommunity';
+      if (this.socialInitialized[key] !== true && steamLinks.some((linkType) => {
+        return steamCommunityLinks.has(linkType) === (area === 'community');
+      })) {
+        pending.push(this.#tryInit(__(key), () => {
+          const client = this.social.steam ||= createSteam();
+          return client.init(area);
+        }).then((ready) => {
+          this.socialInitialized[key] = ready;
+          return ready;
+        }));
+      }
+    }
+    return (await Promise.all(pending)).every(Boolean);
   }
 
   /**
@@ -389,6 +232,21 @@ abstract class Website {
       throwError(error as Error, 'Website.uniqueTasks');
       return allTasks;
     }
+  }
+
+  /** 保存本次可撤销的操作，保留以前执行过、如今被设置排除的记录。 */
+  protected saveUndoHistory(key: string, candidates: WebsiteTask[]): void {
+    const enabled = (task: WebsiteTask) => {
+      return isWebsiteTaskEnabled(task, 'do', this.name, globalOptions);
+    };
+    const previous = normalizeStoredTasks(GM_getValue<WebsiteStoredTasksInput>(key));
+    const retained = previous.filter((task) => {
+      return !enabled(task);
+    });
+    GM_setValue(key, {
+      tasks: uniqueWebsiteTasks([...candidates.filter(enabled), ...retained]),
+      time: Date.now()
+    });
   }
 
   /**
@@ -422,7 +280,17 @@ abstract class Website {
         return false;
       }
 
-      const selectedTasks = selectTasksForAction(this.tasks, action);
+      const candidates = selectTasksForAction(this.tasks, action);
+      const selectedTasks = candidates.filter((task) => {
+        return isWebsiteTaskEnabled(task, action, this.name, globalOptions);
+      });
+      const skipped = candidates.length - selectedTasks.length;
+      if (skipped > 0) {
+        echoLog({}).skipped(__('skippedTaskSettings', String(skipped)));
+        if (selectedTasks.length === 0) {
+          return true;
+        }
+      }
       const groups = partitionTasksForExecution(selectedTasks, action);
       const normalTasks = groups.normalTasks;
       const gffPayload = toGFFPayload([...groups.steamGFFTasks, ...groups.youtubeGFFTasks]);
@@ -436,11 +304,7 @@ abstract class Website {
       });
 
       debug('初始化社交媒体');
-      const normalReady = normalTasks.length === 0 || await this.initSocial(payload);
-      if (!normalReady && !hasGFF) {
-        debug('社交媒体初始化失败');
-        return false;
-      }
+      const allSocialReady = normalTasks.length === 0 || await this.initSocial(payload);
       const pro: Array<Promise<{
         social: string;
         result: SocialTaskResult;
@@ -502,9 +366,6 @@ abstract class Website {
         }));
       };
 
-      if (!normalReady) {
-        pushSocialTask('initialization', Promise.resolve(false), normalTasks);
-      }
       if (groups.unsupportedTasks.length > 0) {
         for (const task of groups.unsupportedTasks) {
           debug('任务缺少支持的执行通道', {
@@ -524,16 +385,17 @@ abstract class Website {
           this.gffClients = {};
         }
         this.gffOptions = options;
-        if (gffPayload.steam) {
-          const client = this.gffClients.steam ||= createSteamGFF();
-          pushSocialTask('steam', client.init().then((ready) => {
-            return ready ? client.do(gffPayload.steam) : false;
+        const {
+          steam, youtube
+        } = gffPayload;
+        if (steam) {
+          pushSocialTask('steam', this.#runGFF('Steam GFF', steam, () => {
+            return this.gffClients.steam ||= createSteamGFF();
           }), groups.steamGFFTasks, true);
         }
-        if (gffPayload.youtube) {
-          const client = this.gffClients.youtube ||= createYoutubeGFF();
-          pushSocialTask('youtube', client.init().then((ready) => {
-            return ready ? client.do(gffPayload.youtube) : false;
+        if (youtube) {
+          pushSocialTask('youtube', this.#runGFF('YouTube GFF', youtube, () => {
+            return this.gffClients.youtube ||= createYoutubeGFF();
           }), groups.youtubeGFFTasks, true);
         }
       }
@@ -543,56 +405,64 @@ abstract class Website {
       //   debug('处理 Instagram 任务');
       //   pro.push(this.social.instagram.toggle({ doTask, ...tasks.instagram }));
       // }
-      if (normalReady && payload.reddit && this.socialInitialized.reddit === true && this.social.reddit) {
+      if (payload.reddit && this.socialInitialized.reddit === true && this.social.reddit) {
         debug('处理 Reddit 任务');
         pushSocialTask('reddit', this.social.reddit[doTask ? 'do' : 'undo']({
           ...payload.reddit
         }));
       }
-      if (normalReady && payload.twitch && this.socialInitialized.twitch === true && this.social.twitch) {
+      if (payload.twitch && this.socialInitialized.twitch === true && this.social.twitch) {
         debug('处理 Twitch 任务');
         pushSocialTask('twitch', this.social.twitch[doTask ? 'do' : 'undo']({
           ...payload.twitch
         }));
       }
-      if (normalReady && payload.twitter && this.socialInitialized.twitter === true && this.social.twitter) {
+      if (payload.twitter && this.socialInitialized.twitter === true && this.social.twitter) {
         debug('处理 Twitter 任务');
         pushSocialTask('twitter', this.social.twitter[doTask ? 'do' : 'undo']({
           ...payload.twitter
         }));
       }
-      if (normalReady && payload.vk && this.socialInitialized.vk === true && this.social.vk) {
+      if (payload.vk && this.socialInitialized.vk === true && this.social.vk) {
         debug('处理 VK 任务');
         pushSocialTask('vk', this.social.vk[doTask ? 'do' : 'undo']({
           ...payload.vk
         }));
       }
-      if (normalReady && payload.youtube && this.socialInitialized.youtube === true && this.social.youtube) {
+      if (payload.youtube && this.socialInitialized.youtube === true && this.social.youtube) {
         debug('处理 YouTube 任务');
         pushSocialTask('youtube', this.social.youtube[doTask ? 'do' : 'undo']({
           ...payload.youtube
         }));
       }
-      if (
-        normalReady && payload.steam &&
-        (this.steamTaskType.steamCommunity ? this.socialInitialized.steamCommunity === true : true) &&
-        (this.steamTaskType.steamStore ? this.socialInitialized.steamStore === true : true) &&
-        this.social.steam
-      ) {
-        debug('处理 Steam 任务');
-        pushSocialTask('steam', this.social.steam[doTask ? 'do' : 'undo']({
-          ...payload.steam,
-          resetAreaAfterTasks: this.resetSteamAreaAfterTasks
-        }));
+      if (payload.steam && this.social.steam) {
+        const steamPayload: steamWebTasks = {};
+        for (const type of Object.keys(payload.steam) as Array<keyof steamWebTasks>) {
+          const key = steamCommunityLinks.has(type) ? 'steamCommunity' : 'steamStore';
+          if (this.socialInitialized[key] === true) {
+            steamPayload[type] = payload.steam[type];
+          }
+        }
+        if (Object.keys(steamPayload).length > 0) {
+          const steamTasks = normalTasks.filter((task) => {
+            const entry = task.social === 'steam' && getSocialPayloadEntry(task);
+            return entry && Object.hasOwn(steamPayload, entry.type);
+          });
+          debug('处理 Steam 任务');
+          pushSocialTask('steam', this.social.steam[doTask ? 'do' : 'undo']({
+            ...steamPayload,
+            resetAreaAfterTasks: this.resetSteamAreaAfterTasks
+          }), steamTasks);
+        }
       }
 
       // 处理链接任务
-      if (normalReady && this.social.visitLink && payload.links && doTask) {
+      if (payload.links && doTask) {
         debug('处理链接任务', {
           linksCount: payload.links.length
         });
         for (const link of payload.links) {
-          pro.push(this.social.visitLink(link).then((result) => {
+          pro.push(visitLink(link).then((result) => {
             return {
               social: 'links',
               result: {
@@ -609,7 +479,7 @@ abstract class Website {
       }
 
       // 处理额外任务
-      if (normalReady && doTask && payload.extra && this.extraDoTask) {
+      if (doTask && payload.extra && this.extraDoTask) {
         const hasExtra = Object.values(payload.extra).reduce((total, arr) => {
           return [...total, ...arr];
         }).length > 0;
@@ -664,7 +534,7 @@ abstract class Website {
         applySocialResult(tasks || [], result, gff);
       }
 
-      if (!results.every(({ result }) => {
+      if (!allSocialReady || !results.every(({ result }) => {
         return (typeof result === 'boolean' ? result : result.success);
       })) {
         debug('任务执行失败', {

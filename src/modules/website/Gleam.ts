@@ -564,10 +564,7 @@ class Gleam extends Website {
         }));
 
       debug('保存任务信息');
-      GM_setValue(`gleamTasks-${this.giveawayId}`, {
-        tasks: tasksForUndo,
-        time: new Date().getTime()
-      });
+      this.saveUndoHistory(`gleamTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
       debug('任务分类失败', {

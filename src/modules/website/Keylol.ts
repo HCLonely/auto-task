@@ -106,7 +106,7 @@ class Keylol extends Website {
     const { host } = window.location;
     const link = $('.subforum_left_title_left_up a').eq(3)
       .attr('href');
-    const isMatch = host === 'keylol.com' && (!!link?.includes('319') || !!link?.includes('234'));
+    const isMatch = host === 'keylol.com' && (!!link?.includes('319') || !!link?.includes('234') || (!!link?.includes('161') && !!link?.includes('459')));
     debug('检查网站匹配', {
       host,
       link,

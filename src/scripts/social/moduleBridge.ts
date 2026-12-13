@@ -26,6 +26,16 @@ export const moduleNamespace = (platform: string): string => {
   return `autoTask:${platform}`;
 };
 
+/** 在 GM 接口边界校验独立模块传入的存储值。 */
+const writeGMValue = (key: string, value: unknown): void => {
+  if (value === undefined || typeof value === 'object' || typeof value === 'string' ||
+      typeof value === 'number' || typeof value === 'boolean') {
+    GM_setValue(key, value);
+    return;
+  }
+  throw new TypeError(`Unsupported GM storage value for ${key}`);
+};
+
 /**
  * 通过 GM 存储兼容项目数据，并使用命名空间隔离授权握手。
  *
@@ -98,10 +108,10 @@ export const projectGM = (platform: string): GMAuthAPI => {
       } else if (isPlayState(key)) {
         const state = value as Record<string, unknown>;
         for (const field of ['stopPlayTime', 'playedGames', 'taskLink']) {
-          GM_setValue(field, state[field]);
+          writeGMValue(field, state[field]);
         }
       } else {
-        GM_setValue(keyFor(key), value);
+        writeGMValue(keyFor(key), value);
       }
     },
     /**

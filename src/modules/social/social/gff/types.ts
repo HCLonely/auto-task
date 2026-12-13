@@ -7,7 +7,7 @@ export type GFFListenerId = string | number;
 /** 独立的结构接口，可注入同步 GM_* 包装或异步 GM 实现。 */
 export interface GMAPI {
   getValue<T = unknown>(key: string, fallback?: T): GFFMaybePromise<T | undefined>;
-  setValue(key: string, value: unknown): GFFMaybePromise<void>;
+  setValue(key: string, value: GFFRequest | GFFReply): GFFMaybePromise<void>;
   deleteValue(key: string): GFFMaybePromise<void>;
   addValueChangeListener(key: string, listener: (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void): GFFMaybePromise<GFFListenerId>;
   removeValueChangeListener(id: GFFListenerId): GFFMaybePromise<void>;

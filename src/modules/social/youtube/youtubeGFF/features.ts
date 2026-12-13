@@ -3,7 +3,8 @@ import type { GFFPreparedState, GFFRequest } from '../../social/gff/types';
 const subscribe = ['Подписаться', 'Падпісацца', 'Підписатися', 'Abonnieren', 'Subscribe', 'Suscribirse', 'Mag-subscribe', "S'abonner", 'Iscriviti', 'Subskrybuj', 'Subscrever', 'Abonează-te', '订阅', 'チャンネル登録', '訂閱'];
 const subscribed = ['Вы подписаны', 'Вы падпісаны', 'Ви підписалися', 'Abonniert', 'Subscribed', 'Suscrito', 'Naka-subscribe', 'Abonné', 'Iscritto', 'Subskrybujesz', 'Subscrito', 'Abonat(ă)', '已订阅', '登録済み', '已訂閱'];
 
-interface YoutubePreparedState extends GFFPreparedState {
+/** YouTube GFF 页面准备阶段记录的按钮、文本和按下状态快照。 */
+export interface YoutubePreparedState extends GFFPreparedState {
   button?: HTMLElement;
   textSnapshots?: Map<Text, string>;
   pressedSnapshots?: Map<HTMLElement, string>;

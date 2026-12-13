@@ -221,3 +221,5 @@ In Global Settings, expand **All websites** beside a social task type. The first
 
 5. Fill in the corresponding content in the `Gist Settings` of `Data synchronization`, and click `Save configuration and test`;
 6. Prompt `Test success!` is fine.
+
+The task history checkbox applies to both uploads and downloads. Select it to include giveaway history and per-page social task records. Clear it to keep local history when restoring a backup. Gist connection settings, social platform authorization records, and temporary cross-tab task data stay on the current device.

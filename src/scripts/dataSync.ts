@@ -8,13 +8,28 @@
  */
 
 import type { commonObject } from './dataSync.types';
-import type { GlobalOptions } from './globalOptions.types';
 import throwError from './tools/throwError';
 import __ from './tools/i18n';
 import httpRequest from './tools/httpRequest';
 import { showDialog, toast } from './ui/dialog';
 import echoLog from './echoLog';
 import { debug } from './tools/debug';
+
+/** 上传和恢复备份共用此规则。授权握手和正在运行的跨页任务只属于当前设备。 */
+const shouldSyncKey = (name: string, syncHistory: boolean): boolean => {
+  if (name === 'gistOptions' || /^\w+Auth$/.test(name) ||
+      name === 'opquestsVerifyTasks' || name.startsWith('gleamPending:')) {
+    return false;
+  }
+  if (name.startsWith('autoTask:')) {
+    const [, , section, subkey] = name.split(':', 4);
+    if (section === 'auth' || (section === 'web' && subkey === 'auth') || section === 'gff') {
+      return false;
+    }
+    return section !== 'tasks' || syncHistory;
+  }
+  return !/^\w+Tasks-/.test(name) || syncHistory;
+};
 
 /**
  * 设置 Gist 数据
@@ -51,9 +66,6 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
         }
       }
     });
-    debug('准备发送的数据', {
-      contentData
-    });
 
     const {
       result, statusText, status, data
@@ -61,11 +73,12 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
       url: `https://api.github.com/gists/${gistId}`,
       headers: {
         Accept: 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
         Authorization: `token ${token}`
       },
       data: contentData,
       responseType: 'json',
-      method: 'POST',
+      method: 'PATCH',
       timeout: 30000
     });
 
@@ -82,8 +95,7 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
     const expectedContent = JSON.stringify(content);
     if (data?.status !== 200 || data?.response?.files?.[fileName]?.content !== expectedContent) {
       debug('设置Gist数据验证失败', {
-        status: data?.status,
-        content: data?.response?.files?.[fileName]?.content
+        status: data?.status
       });
       logStatus.error(`Error:${data?.statusText}(${data?.status})`);
       return false;
@@ -120,9 +132,9 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
  * @param fileName - 要获取的文件名
  * @param test - 可选参数，指示是否进行测试，默认为 false
  * @returns 返回一个 Promise
- * 成功时返回全局选项对象，失败时返回 false，测试模式下成功返回 true
+ * 成功时返回以 GM 存储键索引的备份对象，失败时返回 false，测试模式下成功返回 true
  */
-const getGistData = async (token: string, gistId: string, fileName: string, test = false): Promise<boolean | GlobalOptions> => {
+const getGistData = async (token: string, gistId: string, fileName: string, test = false): Promise<boolean | commonObject> => {
   try {
     debug('开始获取Gist数据', {
       gistId,
@@ -294,21 +306,11 @@ const syncOptions = async (): Promise<void> => {
             // Snapshot the current form before any asynchronous work. No dialog replacement or global handlers.
             const options = readOptions(context.root);
             GM_setValue('gistOptions', options);
-            /**
-             * 检查目标是否包含在集合中。
-             *
-             * @param name - 目标名称。
-             * @returns 输入是否满足当前校验条件。
-             */
-            const include = (name: string): boolean => {
-              return name !== 'gistOptions' &&
-              !/^[\w]+?Auth$/.test(name) && (options.SYNC_HISTORY || !/^[\w]+?Tasks-/.test(name));
-            };
             if (direction === 'upload') {
               context.status(__('processingData'));
               const data: commonObject = {};
               for (const name of GM_listValues()) {
-                if (include(name)) {
+                if (shouldSyncKey(name, options.SYNC_HISTORY)) {
                   data[name] = GM_getValue(name);
                 }
               }
@@ -324,7 +326,7 @@ const syncOptions = async (): Promise<void> => {
               }
               context.status(__('savingData'));
               for (const [name, value] of Object.entries(data)) {
-                if (include(name)) {
+                if (shouldSyncKey(name, options.SYNC_HISTORY)) {
                   GM_setValue(name, value);
                 }
               }

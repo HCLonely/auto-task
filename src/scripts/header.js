@@ -114,10 +114,10 @@
 // @connect            freeanywhere.net
 // @connect            *
 
-// @require            https://testingcf.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js
+// @require            https://testingcf.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js
 // @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.css
-// @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.1/dist/inspect.min.js
-// @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.3.2/dist/browser.min.js
+// @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.6/dist/inspect.min.js
+// @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.4.0/dist/browser.min.js
 // @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.i18n.js
 // @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.modules.js
 // @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.website.js

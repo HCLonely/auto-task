@@ -20,7 +20,7 @@ export interface MonkeyXhrResponse {
 }
 
 export interface MonkeyXhrBasicDetails {
-  method: 'GET' | 'POST' | 'HEAD' | 'DELETE'
+  method: 'GET' | 'POST' | 'PATCH' | 'HEAD' | 'DELETE'
   url: string
   headers?: { [name: string]: string },
   data?: string | FormData

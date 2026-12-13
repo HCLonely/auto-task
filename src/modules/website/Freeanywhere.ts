@@ -19,7 +19,8 @@ import { debug } from '../../scripts/tools/debug';
 import { globalOptions } from '../../scripts/globalOptions';
 import { normalizeStoredTasks } from './taskModel';
 
-type GFFExtensionState = 'installed' | 'missing' | 'unknown';
+/** Freeanywhere 对 GFF 扩展安装状态的检测结果。 */
+export type GFFExtensionState = 'installed' | 'missing' | 'unknown';
 
 /** 仅扩展脚本已实现的六类任务可以增加 GFF 标记。 */
 const GFF_TASK_TYPES: Record<string, { social: string; type: string }> = {
@@ -190,7 +191,7 @@ class FreeAnyWhere extends Website {
       }
 
       if (action === 'do') {
-        this.useGFF = $('.task-check-extension').length > 0;
+        this.useGFF = $('.game__content-tasks__task[data-extension]').length > 0;
         this.gffExtensionState = 'unknown';
         if (this.useGFF) {
           try {

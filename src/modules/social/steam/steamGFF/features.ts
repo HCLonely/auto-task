@@ -1,14 +1,17 @@
 import type { GFFPreparedState, GFFRequest } from '../../social/gff/types';
 
-type StateProperty = 'display' | 'visibility';
+/** Steam 任务控件用于切换可见性的 CSS 属性。 */
+export type StateProperty = 'display' | 'visibility';
 
-interface ControlSnapshot {
+/** 保存控件及其可见性属性的内联样式值和计算值。 */
+export interface ControlSnapshot {
   node: HTMLElement;
   inlineValue: string;
   computedValue: string;
 }
 
-interface SteamPreparedState extends GFFPreparedState {
+/** Steam GFF 页面准备阶段记录的控件和样式快照。 */
+export interface SteamPreparedState extends GFFPreparedState {
   add?: HTMLElement;
   remove?: HTMLElement[];
   property?: StateProperty;

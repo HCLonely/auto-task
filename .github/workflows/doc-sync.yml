@@ -5,6 +5,9 @@ on:
     branches: [ main ]
     paths:
       - 'doc/**'
+      - 'dist/**'
+      - 'package.json'
+      - 'copy.js'
 
 env:
   TOKEN: ${{ secrets.TOKEN }}
@@ -20,4 +23,5 @@ jobs:
       uses: actions/setup-node@v1
       with:
         node-version: '22.x'
-    - run: npm install && node doc-repo-push.js
+    - run: node copy.js
+    - run: node doc-repo-push.js

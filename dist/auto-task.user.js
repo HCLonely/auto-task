@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name               auto-task
 // @namespace          auto-task
-// @version            5.2.2
+// @version            6.0.0
 // @description        自动完成 Freeanywhere，Giveawaysu，GiveeClub，Givekey，Gleam，Indiedb，keyhub，OpiumPulses，Opquests，SweepWidget 等网站的任务。
 // @description:en     Automatically complete the tasks of FreeAnyWhere, GiveawaySu, GiveeClub, Givekey, Gleam, Indiedb, keyhub, OpiumPulses, Opquests, SweepWidget websites.
 // @author             HCLonely
@@ -114,13 +114,13 @@
 // @connect            freeanywhere.net
 // @connect            *
 
-// @require            https://testingcf.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js
-// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v5.2.2/dist/auto-task.css
-// @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.1/dist/inspect.min.js
-// @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.3.2/dist/browser.min.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v5.2.2/dist/auto-task.i18n.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v5.2.2/dist/auto-task.modules.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v5.2.2/dist/auto-task.website.js
+// @require            https://testingcf.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js
+// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.css
+// @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.6/dist/inspect.min.js
+// @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.4.0/dist/browser.min.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.i18n.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.modules.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.website.js
 
 // @noframes
 // ==/UserScript==
@@ -174,26 +174,26 @@ if (missingDependencies.length > 0) {
   const maskString = str => {
     let masked = str;
     for (const pattern of tokenStringPatterns) {
-      masked = masked.replace(pattern, ((match, ...groups) => {
+      masked = masked.replace(pattern, (match, ...groups) => {
         if (groups.length >= 3 && match.includes('.')) {
-          return groups.map((seg => seg.length > 8 ? `${seg.slice(0, 4)}***${seg.slice(-4)}` : seg)).join('.');
+          return groups.map(seg => seg.length > 8 ? `${seg.slice(0, 4)}***${seg.slice(-4)}` : seg).join('.');
         }
         if (match.length > 8) {
           return `${match.slice(0, 4)}***${match.slice(-4)}`;
         }
         return match;
-      }));
+      });
     }
     return masked;
   };
-  const maskArgs = args => args.map((arg => {
+  const maskArgs = args => args.map(arg => {
     if (typeof arg === 'string') {
       return maskString(arg);
     } else if (typeof arg === 'object' && arg !== null) {
       return maskObject(arg);
     }
     return arg;
-  }));
+  });
   const consoleLogHook = () => {
     const originalLog = console.log;
     window.__allLogs = window.__allLogs || [];
@@ -205,7 +205,7 @@ if (missingDependencies.length > 0) {
   };
   const bindHotkey = (shortcut, callback, target = document) => {
     const normalized = shortcut.toLowerCase().trim().replace(/\+\s*\+$/, '+ plus');
-    const parts = (normalized === '+' ? [ 'plus' ] : normalized.split(/\s*\+\s*/)).map((part => part.trim()));
+    const parts = (normalized === '+' ? [ 'plus' ] : normalized.split(/\s*\+\s*/)).map(part => part.trim());
     const aliases = {
       control: 'ctrl',
       command: 'meta',
@@ -215,9 +215,9 @@ if (missingDependencies.length > 0) {
       space: ' ',
       plus: '+'
     };
-    const keys = parts.map((part => aliases[part] || part));
+    const keys = parts.map(part => aliases[part] || part);
     const modifiers = [ 'alt', 'ctrl', 'shift', 'meta' ];
-    const mainKeys = keys.filter((key => !modifiers.some((modifier => modifier === key))));
+    const mainKeys = keys.filter(key => !modifiers.some(modifier => modifier === key));
     if (mainKeys.length !== 1 || !mainKeys[0]) {
       return () => {};
     }
@@ -226,7 +226,7 @@ if (missingDependencies.length > 0) {
       if (event.repeat || event.isComposing) {
         return;
       }
-      if (modifiers.some((modifier => event[`${modifier}Key`] !== keys.includes(modifier)))) {
+      if (modifiers.some(modifier => event[`${modifier}Key`] !== keys.includes(modifier))) {
         return;
       }
       const pressed = /^[a-z]$/.test(key) && /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
@@ -240,7 +240,7 @@ if (missingDependencies.length > 0) {
   const getRunLogs = () => {
     debug.debug('开始获取运行日志');
     const logElements = $('#auto-task-info>li');
-    const logs = logElements.length > 0 ? $.makeArray(logElements).map((element => element.innerText)).join('\n') : '';
+    const logs = logElements.length > 0 ? $.makeArray(logElements).map(element => element.innerText).join('\n') : '';
     debug.debug('运行日志获取完成', {
       logsLength: logs.length
     });
@@ -352,7 +352,7 @@ if (missingDependencies.length > 0) {
       debug.debug('HTTP头为空，返回空对象');
       return headers;
     }
-    headerString.split('\n').forEach((header => {
+    headerString.split('\n').forEach(header => {
       const [name, ...values] = header.trim().split(':');
       const value = values.join(':').trim();
       if (!name || !value) {
@@ -363,7 +363,7 @@ if (missingDependencies.length > 0) {
       } else {
         headers[name] = value;
       }
-    }));
+    });
     if (headers['set-cookie'] && !Array.isArray(headers['set-cookie'])) {
       headers['set-cookie'] = [ headers['set-cookie'] ];
     }
@@ -403,7 +403,7 @@ if (missingDependencies.length > 0) {
       console.trace('%cAuto-Task[Trace]:', 'color:blue');
     }
     try {
-      const result = await new Promise((resolve => {
+      const result = await new Promise(resolve => {
         const requestObj = {
           fetch: true,
           timeout: 3e4,
@@ -465,7 +465,7 @@ if (missingDependencies.length > 0) {
           requestObj: requestObj
         });
         GM_xmlhttpRequest(requestObj);
-      }));
+      });
       if (window.DEBUG) {
         console.log('%cAuto-Task[httpRequest]:', 'color:blue', result);
       }
@@ -621,7 +621,7 @@ if (missingDependencies.length > 0) {
       echoLog.default({
         html: `<li><font>${__.default('newVersionNotice', packageData.version, scriptUrl)}</font></li>`
       });
-      const changeList = packageData.change?.map((change => `<li>${change}</li>`)).join('') || '';
+      const changeList = packageData.change?.map(change => `<li>${change}</li>`).join('') || '';
       debug.debug('显示更新日志', {
         changeListLength: packageData.change?.length
       });
@@ -721,27 +721,27 @@ if (missingDependencies.length > 0) {
     const $autoTaskInfo = $('#auto-task-info');
     const $autoTaskButtons = $('#auto-task-buttons');
     const $showButtonDiv = $('div.show-button-div');
-    $showButtonDiv.on('click', (() => {
+    $showButtonDiv.on('click', () => {
       $autoTaskButtons.show();
       $showButtonDiv.hide();
-    }));
+    });
     if (website.buttons && $autoTaskButtons.children().length === 0) {
       $autoTaskButtons.addClass(`${website.name}-buttons`);
       for (const button of website.buttons) {
         if (website[button]) {
           const btnElement = $(`<p><a class="auto-task-website-btn ${website.name}-button" href="javascript:void(0);" target="_self">${__.default(button)}</a></p>`);
-          btnElement.find('a.auto-task-website-btn').on('click', (() => {
+          btnElement.find('a.auto-task-website-btn').on('click', () => {
             website[button]();
-          }));
+          });
           $autoTaskButtons.append(btnElement);
         }
       }
     }
     const hideButtonElement = $(`<p><a class="auto-task-website-btn ${website.name}-button" href="javascript:void(0);" target="_self">${__.default('hideButton')}</a></p>`);
-    hideButtonElement.find('a.auto-task-website-btn').on('click', (() => {
+    hideButtonElement.find('a.auto-task-website-btn').on('click', () => {
       $autoTaskButtons.hide();
       $showButtonDiv.show();
-    }));
+    });
     const toggleLogElement = $(`<p><a id="toggle-log" class="auto-task-website-btn ${website.name}-button" href="javascript:void(0);" target="_self" data-status="${globalOptions.globalOptions.other.defaultShowLog ? 'show' : 'hide'}">${globalOptions.globalOptions.other.defaultShowLog ? __.default('hideLog') : __.default('showLog')}</a></p>`);
     const toggleLog = () => {
       const $toggleLog = $('#toggle-log');
@@ -757,26 +757,26 @@ if (missingDependencies.length > 0) {
     toggleLogElement.find('a.auto-task-website-btn').on('click', toggleLog);
     $autoTaskButtons.append(hideButtonElement).append(toggleLogElement);
     if (website.options) {
-      GM_registerMenuCommand(__.default('changeWebsiteOptions'), (() => {
+      GM_registerMenuCommand(__.default('changeWebsiteOptions'), () => {
         websiteOptions.default(website.name, website.options);
-      }));
+      });
     }
   };
   const initializeHotkeys = website => {
     debug.debug('初始化热键', {
       website: website.name
     });
-    bindHotkey(globalOptions.globalOptions.hotKey.doTaskKey, (() => {
+    bindHotkey(globalOptions.globalOptions.hotKey.doTaskKey, () => {
       if (website.doTask) {
         website.doTask();
       }
-    }));
-    bindHotkey(globalOptions.globalOptions.hotKey.undoTaskKey, (() => {
+    });
+    bindHotkey(globalOptions.globalOptions.hotKey.undoTaskKey, () => {
       if (website.undoTask) {
         website.undoTask();
       }
-    }));
-    bindHotkey(globalOptions.globalOptions.hotKey.toggleLogKey, (() => {
+    });
+    bindHotkey(globalOptions.globalOptions.hotKey.toggleLogKey, () => {
       const $toggleLog = $('#toggle-log');
       const status = $toggleLog.attr('data-status');
       const $autoTaskInfo = $('#auto-task-info');
@@ -787,7 +787,7 @@ if (missingDependencies.length > 0) {
         $autoTaskInfo.show();
         $toggleLog.attr('data-status', 'show').text(__.default('hideLog'));
       }
-    }));
+    });
   };
   const checkSteamASFStatus = async () => {
     debug.debug('检查Steam ASF状态');
@@ -859,7 +859,7 @@ if (missingDependencies.length > 0) {
       dialog.showDialog({
         title: __.default('installNotice'),
         icon: 'warning'
-      }).then((({isConfirmed: isConfirmed}) => {
+      }).then(({isConfirmed: isConfirmed}) => {
         if (!isConfirmed) {
           return;
         }
@@ -867,12 +867,12 @@ if (missingDependencies.length > 0) {
           active: true
         });
         GM_setValue('notice', (new Date).getTime());
-      }));
+      });
       echoLog.default({
         html: `<li><font class="warning">${__.default('echoNotice', __.default('noticeLink'))}</font></li>`
-      }).font?.find('a').on('click', (() => {
+      }).font?.find('a').on('click', () => {
         GM_setValue('notice', (new Date).getTime());
-      }));
+      });
     }
   };
   const checkGleamXAuth = () => {
@@ -880,9 +880,9 @@ if (missingDependencies.length > 0) {
       const params = new URLSearchParams(window.location.search);
       if (params.get('redirect_uri') === 'https://gleam.io/contestant_backdoor/resume_oauth/twitter') {
         $('button.group.x-button[data-slot="xds-button"]')?.[1]?.click();
-        setTimeout((() => {
+        setTimeout(() => {
           $('button.group.x-button[data-slot="xds-button"]')?.[1]?.click();
-        }), 5e3);
+        }, 5e3);
       }
     }
   };
@@ -913,27 +913,27 @@ if (missingDependencies.length > 0) {
     if (website.after) {
       if (document.readyState !== 'complete') {
         debug.debug('等待页面加载完成');
-        await new Promise((resolve => {
-          window.addEventListener('load', (() => {
+        await new Promise(resolve => {
+          window.addEventListener('load', () => {
             resolve();
-          }), {
+          }, {
             once: true
           });
-        }));
+        });
       }
       debug.debug('执行网站 after 钩子');
       await website.after();
     }
     if (website.name !== 'Setting') {
       debug.debug('注册全局菜单命令');
-      GM_registerMenuCommand(__.default('changeGlobalOptions'), (() => {
+      GM_registerMenuCommand(__.default('changeGlobalOptions'), () => {
         globalOptionsEdit.changeGlobalOptions('dialog');
-      }));
-      GM_registerMenuCommand(__.default('settingPage'), (() => {
+      });
+      GM_registerMenuCommand(__.default('settingPage'), () => {
         GM_openInTab('https://auto-task.hclonely.com/setting.html', {
           active: true
         });
-      }));
+      });
     }
     debug.debug('脚本加载完成');
     console.log('%c%s', 'color:#1bbe1a', 'Auto-Task[Load]: 脚本加载完成');

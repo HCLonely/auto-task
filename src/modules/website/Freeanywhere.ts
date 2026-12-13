@@ -70,9 +70,9 @@ class FreeAnyWhere extends Website {
   private useGFF = false;
   protected gffExtensionState: GFFExtensionState = 'unknown';
 
-  /** 预留扩展安装检测；当前分类只依据页面标记，不猜测扩展是否安装。 */
+  /** 根据页面上的可见标记检测 GFF 扩展。 */
   protected async detectGFFExtension(): Promise<GFFExtensionState> {
-    return 'unknown';
+    return $('.games_for_farm_extension:visible').length > 0 ? 'installed' : 'unknown';
   }
   buttons: Array<string> = [
     'doTask',
@@ -119,7 +119,7 @@ class FreeAnyWhere extends Website {
       debug('检测登录状态');
       if ($('div.header__login a[href*=logout]').length === 0) {
         debug('未登录，准备跳转到登录页面');
-        window.open('https://freeanywhere.net/game.php?steam_login', '_self');
+        window.open(`https://${window.location.hostname}/game.php?steam_login`, '_self');
         logStatus.warning(__('needLogin'));
         return false;
       }
@@ -191,7 +191,7 @@ class FreeAnyWhere extends Website {
       }
 
       if (action === 'do') {
-        this.useGFF = $('.game__content-tasks__task[data-extension]').length > 0;
+        this.useGFF = $('.task-check-extension').length > 0;
         this.gffExtensionState = 'unknown';
         if (this.useGFF) {
           try {
@@ -589,10 +589,11 @@ class FreeAnyWhere extends Website {
       const {
         result, statusText, status, data
       } = await httpRequest({
-        url: 'https://freeanywhere.net/php/user_task_site_visit.php',
+        url: `https://${window.location.hostname}/php/user_task_site_visit.php`,
         method: 'POST',
         headers: {
-          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8'
+          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'referer': window.location.href
         },
         data: `id=${id}`
       });
@@ -659,7 +660,7 @@ class FreeAnyWhere extends Website {
       const {
         result, statusText, status, data
       } = await httpRequest({
-        url: 'https://freeanywhere.net/php/user_get_key.php',
+        url: `https://${window.location.hostname}/php/user_get_key.php`,
         method: 'POST'
       });
 
@@ -846,7 +847,7 @@ class FreeAnyWhere extends Website {
       const {
         result, statusText, status, data
       } = await httpRequest({
-        url: 'https://freeanywhere.net/php/user_task_update.php',
+        url: `https://${window.location.hostname}/php/user_task_update.php`,
         method: 'POST',
         headers: {
           'content-type': 'application/x-www-form-urlencoded; charset=UTF-8'

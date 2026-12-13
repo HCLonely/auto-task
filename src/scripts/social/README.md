@@ -22,7 +22,7 @@
 
 `createSteamGFF()`、`createYoutubeGFF()` 也返回原生模块实例，使用 `autoTask:steam:gff`、`autoTask:youtube:gff` 命名空间。网站在转换链接数组前按严格的 `GFF === true` 分流；普通任务和 GFF 任务的初始化及结果回写集合独立，普通模块认证失败不覆盖 GFF 已完成结果。仅有 GFF 任务时不初始化普通社交模块。
 
-Freeanywhere 页面存在 `.task-check-extension` 时，六类扩展支持任务添加 `GFF: true`；预留的 `detectGFFExtension()` 默认返回 `unknown`，当前不改变分类。`undo` 走已有真实撤销，指南作者关注没有真实撤销实现，会明确报告不支持。
+Freeanywhere 页面存在带有 `data-extension` 的任务行时，六类扩展支持任务添加 `GFF: true`。运行扩展检测时，存在可见的 `.games_for_farm_extension` 元素则记录为 `installed`，其余情况记录为 `unknown`。`undo` 走已有真实撤销，指南作者关注没有真实撤销实现，会明确报告不支持。
 
 脚本入口在 DOM ready 和授权页处理之前认领 GFF 子页，立即尝试修正 DOM，`load + 1 秒` 后再次修正并至多一次添加。收藏在同一标签页最多刷新一次，刷新后再次提前修改，父页继续等待原请求。每项任务有独立请求 ID、GM 键、关闭句柄和超时；同平台串行、不同平台独立，同批同类型同链接只执行一次并回写全部对应任务。
 

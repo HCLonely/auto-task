@@ -305,7 +305,7 @@ const data = {
   preferASF: '优先使用ASF',
   AsfIpcUrl: 'ASF IPC 地址',
   AsfIpcPassword: 'ASF IPC 密码',
-  versionNotMatched: '脚本管理器版本过低，需TamperMonkey >= 5.2.0或TamperMonkey Beta >= 5.2.6196',
+  versionNotMatched: '脚本管理器版本过低，需TamperMonkey >= 5.2.0 | TamperMonkey Beta >= 5.2.6196 | 脚本猫(ScriptCat) >= 1.0.0',
   curatorLimitNotice: '失败：可能是鉴赏家关注数量限制，请<a class="high-light" href="https://store.steampowered.com/curators/home/" target="_blank">取关部分鉴赏家</a>后再试',
   unknownScriptHandler: '未知脚本管理器，适用性未知',
   debugModeNotice: '检测到 DEBUG 模式已开启，非必要请关闭！',

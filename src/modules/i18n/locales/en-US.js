@@ -379,7 +379,7 @@ const data = {
   gettingDemoAppid: 'Getting demo appid for steam game',
   tryChangeAreaNotice: 'This function cannot detect whether the game is limited, so it will try to change the area before entering the library' +
     '. Failure to change the area will not affect the subsequent storage.',
-  versionNotMatched: 'The script manager version is too low, requiring TamperMonkey >= 5.2.0 or TamperMonkey Beta >= 5.2.6196',
+  versionNotMatched: 'The script manager version is too low, requiring TamperMonkey >= 5.2.0 | TamperMonkey Beta >= 5.2.6196 | | ScriptCat >= 1.0.0',
   gettingUserInfo: 'Getting steam user community credentials',
   retry: 'Retry',
   owned: 'Owned',

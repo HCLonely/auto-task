@@ -71,13 +71,13 @@ export class SteamWeb {
         return this.initializeStore(ctx);
       }
       if (type === 'community') {
-        return this.initializeCommunity(ctx, ctx.state.storeInitialized);
+        return this.initializeCommunity(ctx);
       }
       if (type !== 'all') {
         return false;
       }
       const store = await this.initializeStore(ctx);
-      const community = await this.initializeCommunity(ctx, store);
+      const community = await this.initializeCommunity(ctx);
       return store && community;
     });
   }
@@ -127,21 +127,21 @@ export class SteamWeb {
   /**
    * 初始化 Steam 社区授权。
    *
-   * @param initStoreResult - 商店初始化结果；默认值为 `this.ctx.state.storeInitialized`。
+   * @param allowRefresh - 遇到登录页时是否尝试刷新社区令牌，默认允许。
    * @returns Promise，完成后返回操作结果；成功或无需重复处理时为 true，失败时为 false。
    */
-  initCommunity(initStoreResult = this.ctx.state.storeInitialized): Promise<boolean> {
-    return this.initializeCommunity(this.ctx, initStoreResult);
+  initCommunity(allowRefresh = true): Promise<boolean> {
+    return this.initializeCommunity(this.ctx, allowRefresh);
   }
 
   /**
    * 初始化 Steam 社区授权。
    *
    * @param parent - 父级节点。
-   * @param initStoreResult - 商店初始化结果。
+   * @param allowRefresh - 遇到登录页时是否尝试刷新社区令牌。
    * @returns Promise，完成后返回操作结果；成功或无需重复处理时为 true，失败时为 false。
    */
-  private initializeCommunity(parent: Context, initStoreResult: boolean): Promise<boolean> {
+  private initializeCommunity(parent: Context, allowRefresh = true): Promise<boolean> {
     const { state } = this.ctx;
     if (state.communityInit) {
       return state.communityInit;
@@ -156,7 +156,7 @@ export class SteamWeb {
           return true;
         }
         await loadCache(ctx);
-        state.communityInitialized = await updateCommunityAuth(ctx, initStoreResult) || await updateCommunityAuthTab(ctx);
+        state.communityInitialized = await updateCommunityAuth(ctx, allowRefresh) || await updateCommunityAuthTab(ctx);
         return state.communityInitialized;
       } catch {
         ctx.reportError();

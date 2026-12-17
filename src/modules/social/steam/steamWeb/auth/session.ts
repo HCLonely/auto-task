@@ -73,11 +73,10 @@ export async function updateStoreAuth(ctx: Context, retry = false): Promise<bool
  * 更新 Steam 社区会话授权。
  *
  * @param ctx - 当前操作上下文，包含授权、存储和状态事件。
- * @param initStoreResult - 商店初始化结果。
- * @param retry - 当前重试状态或次数；默认值为 `false`。
+ * @param allowRefresh - 遇到登录页时允许刷新一次，复查会话时传入 false。
  * @returns Promise，完成后返回操作结果；成功或无需重复处理时为 true，失败时为 false。
  */
-export async function updateCommunityAuth(ctx: Context, initStoreResult: boolean, retry = false): Promise<boolean> {
+export async function updateCommunityAuth(ctx: Context, allowRefresh: boolean): Promise<boolean> {
   return ctx.run('auth.community.session', undefined, async (ctx): Promise<boolean> => {
     try {
       const stepStatus = ctx.step('gettingUserInfo');
@@ -99,11 +98,10 @@ export async function updateCommunityAuth(ctx: Context, initStoreResult: boolean
         return false;
       }
       if (data.finalUrl.includes('https://steamcommunity.com/login/home')) {
-        if (initStoreResult) {
-          if (!retry && await refreshToken(ctx, 'steamCommunity')) {
-            stepStatus.warning('RETRYING');
-            return updateCommunityAuth(ctx, initStoreResult, true);
-          }
+        // 社区任务可单独运行，也可能与商店并行初始化。由登录服务判断能否刷新。
+        if (allowRefresh && await refreshToken(ctx, 'steamCommunity')) {
+          stepStatus.warning('RETRYING');
+          return updateCommunityAuth(ctx, false);
         }
         stepStatus.error('AUTH_REQUIRED');
         return false;

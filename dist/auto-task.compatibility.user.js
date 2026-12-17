@@ -843,6 +843,11 @@ if (missingDependencies.length > 0) {
       if (!(parseInt(v1, 10) >= 5 && parseInt(v2, 10) >= 2)) {
         echoLog.default({}).error(__.default('versionNotMatched'));
       }
+    } else if (scriptHandler === 'ScriptCat') {
+      const [v1] = GM_info.version?.split('.') || [];
+      if (parseInt(v1, 10) < 1) {
+        echoLog.default({}).error(__.default('versionNotMatched'));
+      }
     } else if (scriptHandler !== 'Violentmonkey') {
       const [v1, v2] = GM_info.version?.split('.') || [];
       if (!(parseInt(v1, 10) >= 2 && parseInt(v2, 10) >= 36)) {

@@ -10,6 +10,12 @@
 import type { Context } from '../context';
 import type { StoreTokenParam } from '../types';
 
+const host = {
+  steamStore: 'store.steampowered.com',
+  steamCommunity: 'steamcommunity.com'
+};
+const communityPath = '/my';
+
 /**
  * 刷新并保存访问令牌。
  *
@@ -20,13 +26,10 @@ import type { StoreTokenParam } from '../types';
 export async function refreshToken(ctx: Context, type: 'steamStore' | 'steamCommunity' = 'steamStore'): Promise<boolean> {
   return ctx.run('auth.refreshToken', type, async (ctx): Promise<boolean> => {
     try {
-      const host = {
-        steamStore: 'store.steampowered.com',
-        steamCommunity: 'steamcommunity.com'
-      };
       const stepStatus = ctx.step('refreshingToken');
       const formData = new FormData();
-      formData.append('redir', `https://${host[type]}/`);
+      const path = type === 'steamCommunity' ? communityPath : '/';
+      formData.append('redir', `https://${host[type]}${path}`);
       const {
         result, data
       } = await ctx.request({
@@ -34,6 +37,7 @@ export async function refreshToken(ctx: Context, type: 'steamStore' | 'steamComm
         method: 'POST',
         responseType: 'json',
         headers: {
+          Accept: 'application/json, text/plain, */*',
           Host: 'login.steampowered.com',
           Origin: `https://${host[type]}`,
           Referer: `https://${host[type]}/`
@@ -45,7 +49,7 @@ export async function refreshToken(ctx: Context, type: 'steamStore' | 'steamComm
         return false;
       }
       if (data?.status !== 200 || !data.response?.success) {
-        stepStatus.error('REQUEST_OR_RESPONSE_FAILED');
+        stepStatus.error('TOKEN_REFRESH_FAILED');
         return false;
       }
       if (!await setToken(ctx, data.response, type)) {
@@ -78,25 +82,28 @@ export async function setToken(ctx: Context, param: StoreTokenParam, type: 'stea
         ctx.progress('INVALID_TOKEN_RESPONSE', 'error');
         return false;
       }
-      const host = {
-        steamStore: 'store.steampowered.com',
-        steamCommunity: 'steamcommunity.com'
-      };
+      const community = type === 'steamCommunity';
+      const origin = `https://${host[type]}`;
       const stepStatus = ctx.step('settingToken');
       const formData = new FormData();
       formData.append('steamID', param.steamID);
       formData.append('nonce', param.nonce);
+      // 刷新请求使用完整地址，设置令牌时原样提交登录服务返回的相对路径。
       formData.append('redir', param.redir);
       formData.append('auth', param.auth);
       const {
         result, data
       } = await ctx.request({
-        url: `https://${host[type]}/login/settoken`,
+        url: `${origin}/login/settoken`,
         method: 'POST',
+        responseType: community ? 'json' : 'text',
         headers: {
           Accept: 'application/json, text/plain, */*',
           Host: host[type],
-          Origin: `https://${host[type]}`
+          Origin: origin,
+          ...(community ? {
+            Referer: `${origin}/login/home/?goto=${encodeURIComponent(communityPath)}`
+          } : {})
         },
         data: formData
       });
@@ -106,6 +113,12 @@ export async function setToken(ctx: Context, param: StoreTokenParam, type: 'stea
       }
       if (data?.status !== 200) {
         stepStatus.error('REQUEST_OR_RESPONSE_FAILED');
+        return false;
+      }
+      // HTTP 200 也可能表示设置失败。没有明确结果时由后续 /my 请求确认会话。
+      const success = data.response?.success;
+      if (community && success !== undefined && success !== true && success !== 1) {
+        stepStatus.error('TOKEN_SET_FAILED');
         return false;
       }
       stepStatus.success('STEP_COMPLETED');

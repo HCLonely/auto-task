@@ -9,13 +9,16 @@ lang: zh-CN
 
 [Release](https://github.com/HCLonely/auto-task/releases/tag/v6.0.0)
 
-- 新增按赠 Key 站点设置社交任务范围，可分别指定在哪些站点执行和撤销任务。某个平台初始化失败时会跳过该平台，继续处理其他平台的任务。([#106](https://github.com/HCLonely/auto-task/issues/106))
+- 新增某个平台初始化失败时会跳过该平台，继续处理其他平台的任务。([#106](https://github.com/HCLonely/auto-task/issues/106))
+- 新增按赠 Key 站点设置社交任务范围，可分别指定在哪些站点执行和撤销任务。([#106](https://github.com/HCLonely/auto-task/issues/106))
 - 清理此前已停用的 Discord 执行模块，移除 Discord 任务设置、白名单入口和自动绑定流程。脚本会跳过新任务和旧历史中的 Discord 项目，其他平台的白名单可继续使用。
-- 新增 Freeanywhere 对 give.gamesforfarm.com 的识别，并为部分 Steam 和 YouTube 任务接入 GFF 扩展流程。扩展任务仍待真实环境验证。([#76](https://github.com/HCLonely/auto-task/issues/76), [#105](https://github.com/HCLonely/auto-task/issues/105))
+- 新增 Freeanywhere 对 give.gamesforfarm.com 的识别，并为部分 Steam 和 YouTube 任务接入 GFF 扩展流程。扩展任务仍待真实环境验证。(#76, #105)
 - 修复 Gleam 活动链接重定向、查询参数丢失后无法继续任务的问题，并清理已结束的子页面请求。进入指向 Gleam 回调的 X 授权页面时，脚本会自动点击授权。
 - 修复 OPQuests 验证提前中断和 Steam 鉴赏家链接分类错误，新增对 OPCases.com 任务的识别。
 - 修复部分 Steam 鉴赏家带名称链接的识别、商店换区及 ASF 自定义挂时长识别问题。GiveeClub 现在会等到用户点击提交后再恢复 Steam 地区。
+- 修复单独执行 Steam 社区任务或与商店任务同时启动时，脚本跳过令牌刷新、直接弹出登录页的问题。
 - 修复 Keylol 部分分类页不显示任务按钮的问题。([#107](https://github.com/HCLonely/auto-task/issues/107))
+- 优化脚本猫(ScriptCat)兼容性识别。([#112](https://github.com/HCLonely/auto-task/issues/112))
 - 任务日志显示具体操作、关联目标和失败原因，并区分 Steam Web 与 ASF 执行结果。设置和提示改用原生对话框。
 - 保留六种脚本安装包。普通版、压缩版和兼容版按版本加载语言、社交、站点模块及样式，对应的全资源版内嵌这些资源。
 - 文档站迁移至 VitePress，新增从源码生成的 TypeScript API 文档。源码构建环境更新为 Node.js 20.19+（20.x）、22.13+（22.x）或 24 及以上版本。

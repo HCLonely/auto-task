@@ -18,7 +18,7 @@ lang: zh-CN
 
 - `npm run lint`：运行 ESLint 检查；`npm run lint:fix` 自动修复支持的问题。
 - `npm test`：运行 ESLint 和 TypeScript 类型检查。
-- `npm run build`：检查并构建脚本及全资源版本。
+- `npm run build` 和 `npm run build:all` 等效。两者都会检查并构建脚本及全资源版本，随后由 npm 自动执行一次 `postbuild`，更新发布配置、备用下载文件和文档日志。
 
 ### 社交模块接入
 

@@ -8,8 +8,9 @@
  */
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const fs = require('node:fs');
+const fs = require('node:fs/promises');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { name, version, change } = require('./package.json');
 
 const source = path.join(__dirname, 'dist');
@@ -20,14 +21,48 @@ for (const base of ['auto-task', 'auto-task.min', 'auto-task.compatibility']) {
   files.push(`${base}.user.js`, `${base}.all.user.js`);
 }
 
-// 先检查整套产物，避免源文件缺失时沿用备用源中的旧版本。
-for (const file of files) {
-  fs.accessSync(path.join(source, file), fs.constants.R_OK);
-}
-fs.mkdirSync(downloads, { recursive: true });
-for (const file of files) {
-  fs.copyFileSync(path.join(source, file), path.join(downloads, file));
-}
-// updateChecker 通过站点根路径 /package.json 发现更新并读取更新说明。
-fs.writeFileSync(path.join(publicDir, 'package.json'), JSON.stringify({ name, version, change }, null, 2) + '\n');
-console.log(`Synced ${files.length} download files for ${name} ${version}.`);
+// Windows 上文件可能被短暂占用。最多额外等待 1 秒，持续失败时保留原始错误。
+const withRetry = async (operation) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (process.platform !== 'win32' || attempt >= 4
+        || !['UNKNOWN', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) {
+        throw error;
+      }
+      await delay(100 * (attempt + 1));
+    }
+  }
+};
+
+// 按字节比较，跳过未变化的文件。直接写入已读取的内容，避免再次调用系统 copyfile。
+const writeIfChanged = async (target, content) => {
+  try {
+    const current = await withRetry(() => fs.readFile(target));
+    if (current.equals(content)) {
+      return;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error;
+    }
+  }
+  await withRetry(() => fs.writeFile(target, content));
+};
+
+(async () => {
+  // 先读齐整套产物，避免源文件缺失时只更新部分下载文件。
+  const contents = await Promise.all(files.map(file => withRetry(() => fs.readFile(path.join(source, file)))));
+  await fs.mkdir(downloads, { recursive: true });
+  for (const [index, file] of files.entries()) {
+    await writeIfChanged(path.join(downloads, file), contents[index]);
+  }
+  // updateChecker 通过站点根路径 /package.json 发现更新并读取更新说明。
+  const metadata = JSON.stringify({ name, version, change }, null, 2) + '\n';
+  await writeIfChanged(path.join(publicDir, 'package.json'), Buffer.from(metadata));
+  console.log(`Synced ${files.length} download files for ${name} ${version}.`);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

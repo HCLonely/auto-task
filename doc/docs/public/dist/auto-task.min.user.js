@@ -12,7 +12,7 @@
 // @updateURL          https://github.com/HCLonely/auto-task/raw/main/dist/auto-task.min.user.js
 // @installURL         https://github.com/HCLonely/auto-task/raw/main/dist/auto-task.min.user.js
 // @downloadURL        https://github.com/HCLonely/auto-task/raw/main/dist/auto-task.min.user.js
-// @icon               https://auto-task.hclonely.com/favicon.ico
+// @icon               https://auto-task.hclonely.com/auto-task.png
 // @tag                games
 
 // @include            *://freeanywhere.net/*

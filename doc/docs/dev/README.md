@@ -32,7 +32,7 @@ lang: zh-CN
 
 根目录和 `doc/` 各自维护 `package-lock.json`，应分别运行 `npm ci` 和 `npm --prefix doc ci`。使用 `npm audit` 和 `npm --prefix doc audit` 检查全部依赖，包括构建工具；不要通过排除开发依赖隐藏漏洞。
 
-TypeDoc 0.28.20 依赖 minimatch 10 的 `matchOne` 接口，强制覆盖到 11 会导致 API 文档生成失败。处理这条审计告警时，需一并验证 `npm run docs:api` 能生成完整文档。
+根项目将 TypeDoc 固定在 0.28.20，并通过 `overrides` 为它指定 minimatch 11.0.13。`npm ci` 和 `npm run docs:api` 都会运行 `patch-typedoc.js`，将目录遍历改为使用 minimatch 11 的部分路径匹配接口。脚本可以重复运行，跳过安装脚本后也能在生成文档时应用补丁。升级 TypeDoc 时，请核对[上游兼容性问题](https://github.com/TypeStrong/typedoc/issues/3150)，同步检查版本约束、覆盖规则和补丁，再运行 `npm audit` 与 `npm run docs:api -- --treatWarningsAsErrors`。
 
 运行时依赖同时存在于 `src/scripts/header.js` 的 CDN 地址和 `src/static/` 的全资源内嵌文件中。更新时需同步实际版本和第三方许可证。依赖变更后运行 `npm test`、`npm --ignore-scripts run build` 和 `npm --prefix doc run docs:build`；其中 `--ignore-scripts` 仅用于跳过构建后的发布文件同步，构建主体仍会执行。
 

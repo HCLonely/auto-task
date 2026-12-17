@@ -1,19 +1,19 @@
 /*
  * @Author       : HCLonely
  * @Date         : 2021-12-24 16:41:12
- * @LastEditTime : 2025-08-18 19:04:41
+ * @LastEditTime : 2026-09-28 17:35:44
  * @LastEditors  : HCLonely
  * @FilePath     : /auto-task/src/scripts/globalOptions.ts
  * @Description  : 全局设置选项
  */
 
+import type { GlobalOptions } from './globalOptions.types';
+
 /**
  * 默认全局选项配置对象，包含各个平台的任务设置、位置、热键和其他选项。
  *
- * @constant {globalOptions} defaultGlobalOptions
+ * @constant {GlobalOptions} defaultGlobalOptions
  * @property {Object} doTask - 执行任务的选项。
- * @property {Object} doTask.discord - Discord 平台的任务设置。
- * @property {boolean} doTask.discord.servers - 是否执行 Discord 服务器任务。
 //  * @property {Object} doTask.instagram - Instagram 平台的任务设置。
 //  * @property {boolean} doTask.instagram.users - 是否执行 Instagram 用户任务。
  * @property {Object} doTask.twitch - Twitch 平台的任务设置。
@@ -77,11 +77,11 @@
  * @property {boolean} other.debug - 是否启用调试模式。
  * @property {boolean} other.receivePreview - 是否接收预览。
  */
-const defaultGlobalOptions: globalOptions = {
+const defaultGlobalOptions: GlobalOptions = {
+  taskWebsites: {},
+  rememberedTaskWebsites: {},
   doTask: {
-    discord: {
-      servers: true
-    },
+
     // instagram: {
     //   users: true
     // },
@@ -118,9 +118,7 @@ const defaultGlobalOptions: globalOptions = {
     }
   },
   undoTask: {
-    discord: {
-      servers: true
-    },
+
     // instagram: {
     //   users: true
     // },
@@ -195,25 +193,29 @@ const defaultGlobalOptions: globalOptions = {
  * 从存储中获取用户定义的全局选项
  * 使用 GM_getValue 从油猴存储中读取配置，如果不存在则返回空对象
  *
- * @returns {Partial<globalOptions>} 用户定义的全局选项，可能只包含部分配置
+ * @returns {Partial<GlobalOptions>} 用户定义的全局选项，可能只包含部分配置
  */
-const userDefinedGlobalOptions = GM_getValue<Partial<globalOptions>>('globalOptions') || {};
+const userDefinedGlobalOptions = GM_getValue<Partial<GlobalOptions>>('globalOptions') || {};
 
 /**
  * 深度合并两个对象，返回一个新的对象
  * 该方法会递归合并所有嵌套的对象属性，保留源对象中未定义的目标对象属性
  *
- * @template T - 对象类型参数，必须是一个对象类型
- * @param {T} target - 目标对象，作为基础配置
- * @param {Partial<T>} source - 源对象，用于覆盖目标对象的配置，可以是部分配置
- * @returns {T} 返回合并后的新对象，类型与目标对象相同
- * @throws {Error} 在合并过程中如果发生错误，会被 try-catch 捕获并记录，返回目标对象
+ * @typeParam T - - 对象类型参数，必须是一个对象类型。
+ * @param target - 目标对象，作为基础配置
+ * @param source - 源对象，用于覆盖目标对象的配置，可以是部分配置
+ * @returns 返回合并后的新对象，类型与目标对象相同
  */
 const deepMerge = <T extends object>(target: T, source: Partial<T>): T => {
   try {
-    const result = { ...target };
+    const result = {
+      ...target
+    };
 
     for (const [key, value] of Object.entries(source)) {
+      if (!Object.hasOwn(target, key)) {
+        continue;
+      }
       const targetValue = target[key as keyof T];
 
       if (isObject(value) && isObject(targetValue)) {
@@ -238,18 +240,47 @@ const deepMerge = <T extends object>(target: T, source: Partial<T>): T => {
 /**
  * 检查值是否为普通对象（不包括数组和 null）
  *
- * @param {unknown} value - 要检查的值，可以是任意类型
- * @returns {boolean} 如果值是对象且不是数组或 null，返回 true；否则返回 false
+ * @param value - 要检查的值，可以是任意类型
+ * @returns 如果值是对象且不是数组或 null，返回 true；否则返回 false
  */
-const isObject = (value: unknown): value is object => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is object => {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+};
 
 /**
  * 全局配置实例
  * 通过深度合并默认配置和用户定义的配置创建
  * 这个实例将作为应用程序的主要配置对象
  *
- * @type {globalOptions} 完整的全局配置对象
+ * @type {GlobalOptions} 完整的全局配置对象
  */
-const globalOptions = deepMerge(defaultGlobalOptions, userDefinedGlobalOptions);
+const {
+  taskWebsites, rememberedTaskWebsites, ...otherOptions
+} = userDefinedGlobalOptions;
+const globalOptions = deepMerge(defaultGlobalOptions, otherOptions);
+
+// 范围是稀疏映射，需单独读取，因为 deepMerge 只合并默认配置中的键。
+const normalizeWebsiteScopes = (stored?: GlobalOptions['taskWebsites']): GlobalOptions['taskWebsites'] => {
+  const scopes: GlobalOptions['taskWebsites'] = {};
+  if (!isObject(stored)) {
+    return scopes;
+  }
+  for (const action of ['doTask', 'undoTask'] as const) {
+    for (const [platform, options] of Object.entries(defaultGlobalOptions[action])) {
+      for (const option of Object.keys(options)) {
+        const key = `${action}.${platform}.${option}`;
+        const sites = stored[key];
+        if (Array.isArray(sites) && sites.every((site) => {
+          return typeof site === 'string';
+        })) {
+          scopes[key] = [...new Set(sites)];
+        }
+      }
+    }
+  }
+  return scopes;
+};
+globalOptions.taskWebsites = normalizeWebsiteScopes(taskWebsites);
+globalOptions.rememberedTaskWebsites = normalizeWebsiteScopes(rememberedTaskWebsites);
 
 export { globalOptions };

@@ -12,7 +12,7 @@
 // @updateURL          __UPDATE_URL__
 // @installURL         __UPDATE_URL__
 // @downloadURL        __UPDATE_URL__
-// @icon               https://auto-task.hclonely.com/favicon.ico
+// @icon               https://auto-task.hclonely.com/auto-task.png
 // @tag                games
 
 // @include            *://freeanywhere.net/*
@@ -30,13 +30,14 @@
 // @include            *://giveawayhopper.com/c/*
 // @include            *://freeru.cc/en/games/giveaways/games/*
 
-// @include            *://discord.com/*
 // @include            *://www.twitch.tv/*
+// @include            *://twitch.tv/*
 // @include            *://www.youtube.com/*
 // @include            *://m.youtube.com/*
 // @include            *://*.reddit.com/*
 // @include            *://twitter.com/settings/account?k*
 // @include            *://x.com/settings/account*
+// @include            *://x.com/i/oauth2/authorize*
 // @include            *://steamcommunity.com/*
 // @include            *://store.steampowered.com/*
 
@@ -44,6 +45,7 @@
 // @include            *://gamesforfarm-testing.ru/*
 // @include            *://mee6.xyz/*
 // @include            *://gamesforfarm.com/*
+// @include            *://give.gamesforfarm.com/*
 
 // @include            https://auto-task.hclonely.com/setting.html
 // @include            https://auto-task.hclonely.com/history.html
@@ -70,9 +72,13 @@
 // @grant              window.sessionStorage
 // @grant              window.focus
 
+// @connect            login.vk.com
+// @connect            web.api.vk.com
+// @connect            web.api.vk.ru
+// @connect            vk.ru
 // @connect            auto-task.hclonely.com
 // @connect            auto-task-doc.js.org
-// @connect            cdn.jsdelivr.net
+// @connect            testingcf.jsdelivr.net
 // @connect            store.steampowered.com
 // @connect            steamcommunity.com
 // @connect            login.steampowered.com
@@ -89,9 +95,6 @@
 // @connect            www.twitch.tv
 // @connect            gql.twitch.tv
 // @connect            github.com
-// @connect            discordapp.com
-// @connect            discord.gg
-// @connect            discord.com
 // @connect            www.reddit.com
 // @connect            oauth.reddit.com
 // @connect            raw.githubusercontent.com
@@ -111,16 +114,13 @@
 // @connect            freeanywhere.net
 // @connect            *
 
-// @require            https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js
-// @require            https://cdn.jsdelivr.net/npm/js-cookie@3.0.1/dist/js.cookie.min.js
-// @require            https://cdn.jsdelivr.net/npm/js-sha1@0.6.0/src/sha1.min.js
-// @require            https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.js
-// @resource           style https://cdn.jsdelivr.net/npm/sweetalert2@11.3.5/dist/sweetalert2.min.css
-// @require            https://cdn.jsdelivr.net/npm/keyboardjs@2.6.4/dist/keyboard.min.js
-// @require            https://cdn.jsdelivr.net/npm/dayjs@1.10.7/dayjs.min.js
-// @require            https://cdn.jsdelivr.net/gh/tinygo-org/tinygo@3e60eeb368f25f237a512e7553fd6d70f36dc74c/targets/wasm_exec.min.js
-// @require            https://cdn.jsdelivr.net/npm/node-inspect-extracted@3.1.0/dist/inspect.min.js
-// @require            https://cdn.jsdelivr.net/npm/browser-tool@1.3.2/dist/browser.min.js
+// @require            https://testingcf.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js
+// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.css
+// @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.6/dist/inspect.min.js
+// @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.4.0/dist/browser.min.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.i18n.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.modules.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v__VERSION__/dist/auto-task.website.js
 
 // @noframes
 // ==/UserScript==

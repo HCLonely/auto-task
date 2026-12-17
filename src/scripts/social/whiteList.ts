@@ -1,17 +1,17 @@
 /*
  * @Author       : HCLonely
  * @Date         : 2021-12-06 13:16:38
- * @LastEditTime : 2025-08-18 19:08:27
+ * @LastEditTime : 2026-09-28 17:38:06
  * @LastEditors  : HCLonely
  * @FilePath     : /auto-task/src/scripts/social/whiteList.ts
  * @Description  : 白名单相关
  */
 
-import Swal from 'sweetalert2';
+import type { whiteList } from './types';
+import { showDialog, toast } from '../ui/dialog';
 import __ from '../tools/i18n';
 import echoLog from '../echoLog';
-import Steam from './Steam';
-import { getInfo } from './Youtube';
+import { createSteam, getYoutubeInfo } from './clients';
 import { stringToColour } from '../tools/tools';
 import throwError from '../tools/throwError';
 import { debug } from '../tools/debug';
@@ -20,8 +20,6 @@ import { debug } from '../tools/debug';
  * 默认白名单配置对象，包含各个平台的默认设置。
  *
  * @constant {whiteList} defaultWhiteList
- * @property {Object} discord - Discord 平台的白名单设置。
- * @property {string[]} discord.servers - Discord 服务器的白名单列表。
  *
  * @property {Object} instagram - Instagram 平台的白名单设置。
  * @property {string[]} instagram.users - Instagram 用户的白名单列表。
@@ -59,9 +57,7 @@ import { debug } from '../tools/debug';
  * @property {string[]} steam.playtests - Steam 测试版的白名单列表。
  */
 const defaultWhiteList: whiteList = {
-  discord: {
-    servers: []
-  },
+
   instagram: {
     users: []
   },
@@ -102,7 +98,6 @@ const defaultWhiteList: whiteList = {
 
 // 优化正则表达式常量
 const REGEX_PATTERNS = {
-  DISCORD_INVITE: /invite\/(.+)/,
   INSTAGRAM_USER: /https:\/\/www\.instagram\.com\/(.+)?\//,
   TWITCH_CHANNEL: /https:\/\/(www\.)?twitch\.tv\/(.+)/,
   TWITTER_USER: /https:\/\/twitter\.com\/(.+)/,
@@ -130,38 +125,34 @@ interface DisabledType {
 /**
  * 从给定的链接中提取特定类型的 ID。
  *
- * @param {string} type - 链接类型，支持的类型包括：
- *   - discord.servers
- *   - instagram.users
- *   - twitch.channels
- *   - twitter.users
- *   - twitter.retweets
- *   - vk.names
- *   - youtube.channels
- *   - youtube.likes
- *   - reddit.reddits
- *   - steam.groups
- *   - steam.wishlists
- *   - steam.follows
- *   - steam.playtests
- *   - steam.playTime
- *   - steam.forums
- *   - steam.workshops
- *   - steam.curators
- *
- * @returns {Promise<string>} 提取到的 ID，如果未找到则返回空字符串。
- *
- * @throws {Error} 如果在提取过程中发生错误，将抛出错误。
+ * @param type - 链接类型，支持的类型包括：
+ * - instagram.users
+ * - twitch.channels
+ * - twitter.users
+ * - twitter.retweets
+ * - vk.names
+ * - youtube.channels
+ * - youtube.likes
+ * - reddit.reddits
+ * - steam.groups
+ * - steam.wishlists
+ * - steam.follows
+ * - steam.playtests
+ * - steam.playTime
+ * - steam.forums
+ * - steam.workshops
+ * - steam.curators
+ * @param root - 查找或渲染的根节点。
+ * @returns 提取到的 ID，如果未找到则返回空字符串。
  */
-const link2id = async function (type: string): Promise<string> {
+const link2id = async function (type: string, root: HTMLDialogElement): Promise<string> {
   try {
-    debug('开始从链接获取ID', { type });
-    const link = $('#socialLink').val() as string;
+    debug('开始从链接获取ID', {
+      type
+    });
+    const link = root.querySelector<HTMLInputElement>('#socialLink')!.value;
     let id = '';
     switch (type) {
-        case 'discord.servers':
-          id = REGEX_PATTERNS.DISCORD_INVITE.exec(link)?.[1] || '';
-          break;
         case 'instagram.users':
           id = REGEX_PATTERNS.INSTAGRAM_USER.exec(link)?.[1] || '';
           break;
@@ -178,10 +169,10 @@ const link2id = async function (type: string): Promise<string> {
           id = REGEX_PATTERNS.VK_NAME.exec(link)?.[1] || '';
           break;
         case 'youtube.channels':
-          id = (await getInfo(link, 'channel'))?.params?.channelId || '';
+          id = (await getYoutubeInfo(link, 'channel'))?.params?.channelId || '';
           break;
         case 'youtube.likes':
-          id = (await getInfo(link, 'likeVideo'))?.params?.videoId || '';
+          id = (await getYoutubeInfo(link, 'likeVideo'))?.params?.videoId || '';
           break;
         case 'reddit.reddits': {
           const userMatch = REGEX_PATTERNS.REDDIT_USER.exec(link);
@@ -207,21 +198,32 @@ const link2id = async function (type: string): Promise<string> {
             id = REGEX_PATTERNS.STEAM_CURATOR.exec(link)?.[1] || '';
           } else {
             const storeMatch = REGEX_PATTERNS.STEAM_STORE.exec(link);
-            if (!storeMatch) break;
+            if (!storeMatch) {
+              break;
+            }
 
             const [, param1, param2] = storeMatch;
-            const steam = new Steam();
-            if (await steam.init()) {
-              id = await steam.getCuratorId(param1, param2) || '';
+            const steam = createSteam();
+            try {
+              if (await steam.init('store')) {
+                id = await steam.getCuratorId(param1, param2) || '';
+              }
+            } finally {
+              steam.dispose();
             }
           }
           break;
         }
     }
-    debug('从链接获取ID结果', { type, id });
+    debug('从链接获取ID结果', {
+      type,
+      id
+    });
     return id;
   } catch (error) {
-    debug('从链接获取ID时发生错误', { error });
+    debug('从链接获取ID时发生错误', {
+      error
+    });
     throwError(error as Error, 'link2id');
     return __('getFailed', 'id');
   }
@@ -242,22 +244,25 @@ const disabledType: DisabledType = {
 /**
  * 合并给定的白名单与默认白名单，返回新的白名单对象。
  *
- * @param {whiteList} whiteList - 要合并的白名单对象。
- * @returns {whiteList} 合并后的新白名单对象。
- *
- * @throws {Error} 如果在合并过程中发生错误，将抛出错误。
+ * @param whiteList - 要合并的白名单对象。
+ * @returns 合并后的新白名单对象。
  */
 const assignWhiteList = (whiteList: whiteList): whiteList => {
   try {
     debug('开始合并白名单');
     const newWhiteList: whiteList = {};
     for (const [key, value] of Object.entries(defaultWhiteList)) {
-      newWhiteList[key as keyof whiteList] = { ...value, ...whiteList[key as keyof whiteList] };
+      newWhiteList[key as keyof whiteList] = {
+        ...value,
+        ...whiteList[key as keyof whiteList]
+      };
     }
     debug('白名单合并完成');
     return newWhiteList;
   } catch (error) {
-    debug('合并白名单时发生错误', { error });
+    debug('合并白名单时发生错误', {
+      error
+    });
     throwError(error as Error, 'assignWhiteList');
     return defaultWhiteList;
   }
@@ -266,15 +271,13 @@ const assignWhiteList = (whiteList: whiteList): whiteList => {
 /**
  * 显示白名单选项的表单，允许用户编辑白名单。
  *
- * @param {'page' | 'swal'} showType - 指定显示类型，支持 'page' 或 'swal'。
- *
- * @returns {void} 无返回值。
- *
- * @throws {Error} 如果在处理过程中发生错误，将抛出错误。
+ * @param showType - 指定显示类型，支持 'page' 或 'dialog'。
  */
-const whiteListOptions = function (showType: 'page' | 'swal'): void {
+const whiteListOptions = function (showType: 'page' | 'dialog'): void {
   try {
-    debug('开始显示白名单选项', { showType });
+    debug('开始显示白名单选项', {
+      showType
+    });
     const whiteList = assignWhiteList(GM_getValue<whiteList>('whiteList') || {});
     let whiteListOptionsForm = `<form id="whiteListForm" class="auto-task-form">
       <table class="auto-task-table">
@@ -289,7 +292,9 @@ const whiteListOptions = function (showType: 'page' | 'swal'): void {
 
     for (const [social, types] of Object.entries(whiteList)) {
       const validTypes = Object.keys(types).filter(
-        (type) => !disabledType[social as keyof DisabledType]?.includes(type)
+        (type) => {
+          return !disabledType[social as keyof DisabledType]?.includes(type);
+        }
       );
 
       whiteListOptionsForm += validTypes.map((type, index) => {
@@ -305,9 +310,9 @@ const whiteListOptions = function (showType: 'page' | 'swal'): void {
 
     whiteListOptionsForm += '</tbody></table></form>';
 
-    if (showType === 'swal') {
-      debug('使用Swal显示白名单选项');
-      Swal.fire({
+    if (showType === 'dialog') {
+      debug('使用Dialog显示白名单选项');
+      showDialog({
         title: __('whiteListOptions'),
         html: whiteListOptionsForm,
         showConfirmButton: false,
@@ -320,24 +325,32 @@ const whiteListOptions = function (showType: 'page' | 'swal'): void {
 
     $('.editWhiteList').on('click', function () {
       const value = $(this).attr('data-value');
-      if (!value) return;
+      if (!value) {
+        return;
+      }
 
       const [social, type] = value.split('.');
       const currentList = (whiteList as WhiteList)[social]?.[type];
 
       if (!currentList) {
-        debug('未找到白名单配置', { social, type });
+        debug('未找到白名单配置', {
+          social,
+          type
+        });
         echoLog({}).warning(__('whiteListNotFound', value));
         return;
       }
 
-      debug('编辑白名单', { social, type });
-      Swal.fire({
+      debug('编辑白名单', {
+        social,
+        type
+      });
+      showDialog<string>({
         title: __('changeWhiteListOption', value),
         input: 'textarea',
         html: `
-          <input id="socialLink" class="swal2-input" placeholder="在此处输入链接获取id">
-          <button id="link2id" data-type="${value}" class="swal2-confirm swal2-styled">获取id</button>
+          <input id="socialLink" class="at-input" placeholder="在此处输入链接获取id">
+          <button id="link2id" data-type="${value}" class="at-button">获取id</button>
           <p style="margin-bottom:0 !important;">在下方填写白名单，每行一个</p>
         `,
         inputValue: currentList.join('\n'),
@@ -346,38 +359,47 @@ const whiteListOptions = function (showType: 'page' | 'swal'): void {
         showCancelButton: true,
         cancelButtonText: __('close'),
         showDenyButton: true,
-        denyButtonText: __('return')
-      }).then(({ isDenied, isConfirmed, value }) => {
+        denyButtonText: __('return'),
+        /**
+         * 处理对话框打开事件。
+         *
+         * @param context - 当前运行上下文。
+         */
+        onOpen: (context) => {
+          context.root.querySelector('#link2id')!.addEventListener('click', () => {
+            void context.run(async () => {
+              const id = await link2id(value, context.root);
+              context.root.querySelector<HTMLInputElement>('#socialLink')!.value = id || '';
+            });
+          });
+        }
+      }).then(({
+        isDenied, isConfirmed, value
+      }) => {
         if (isDenied) {
           debug('返回白名单选项');
-          if (showType === 'swal') {
-            whiteListOptions(showType);
-          }
           return;
         }
 
-        if (isConfirmed && value) {
-          debug('保存白名单更改', { social, type, value });
+        if (isConfirmed && value !== undefined) {
+          debug('保存白名单更改', {
+            social,
+            type,
+            value
+          });
           (whiteList as WhiteList)[social][type] = value.split('\n').filter(Boolean);
           GM_setValue('whiteList', whiteList);
-          Swal.fire({
+          toast({
             title: __('changeWhiteListSuccess'),
             icon: 'success'
           });
         }
       });
-
-      $('#link2id').on('click', async function () {
-        const type = $(this).attr('data-type');
-        if (!type) return;
-
-        debug('从链接获取ID按钮点击', { type });
-        const id = await link2id(type);
-        $('#socialLink').val(id);
-      });
     });
   } catch (error) {
-    debug('显示白名单选项时发生错误', { error });
+    debug('显示白名单选项时发生错误', {
+      error
+    });
     throwError(error as Error, 'whiteListOptions');
   }
 };

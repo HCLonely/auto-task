@@ -11,5 +11,10 @@ XFwdForSdk
 .temp
 .cache
 
-doc/docs/.vuepress/dist
-docs/
+doc/docs/.vitepress/dist/
+doc/docs/.vitepress/cache/
+doc/docs/public/api/
+/docs/
+tests/
+
+DebugTool/

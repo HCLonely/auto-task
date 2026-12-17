@@ -6,9 +6,12 @@
  * @FilePath     : /auto-task/src/scripts/checkDependence.js
  * @Description  :
  */
-const neededDependencies = ['jQuery', 'Cookies', 'sha1', 'Swal', 'keyboardJS', 'dayjs', 'Go', 'util', 'browser'];
+const neededDependencies = ['jQuery', 'util', 'browser'];
 
 const missingDependencies = neededDependencies.filter(dependency => typeof window[dependency] === 'undefined');
+if (typeof AutoTaskModules === 'undefined') missingDependencies.push('AutoTaskModules');
+if (typeof AutoTaskI18n === 'undefined') missingDependencies.push('AutoTaskI18n');
+if (typeof AutoTaskWebsite === 'undefined') missingDependencies.push('AutoTaskWebsite');
 
 if (missingDependencies.length > 0) {
   console.log('%c%s', 'color:red', `[Auto-Task] 脚本加载失败，缺少的依赖：${missingDependencies.join(', ')}`);

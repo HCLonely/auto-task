@@ -1,7 +1,7 @@
 # Auto-Task
 
 [![License](https://img.shields.io/github/license/HCLonely/auto-task?label=License)](LICENSE)
-[![Node Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](package.json)
+[![Node Version](https://img.shields.io/badge/node-20.19%2B%20%2F%2022.13%2B%20%2F%2024%2B-brightgreen)](package.json)
 
 一个功能强大的自动化任务处理脚本，专门用于处理各种赠Key站的任务。
 
@@ -9,7 +9,7 @@
 
 - 🚀 支持多个主流赠Key平台
 - 🔄 自动化完成各类社交平台任务
-- 🛠 支持 Steam、Discord、Twitter 等平台的任务处理
+- 🛠 支持 Steam、Twitter 等平台的任务处理
 - 📦 提供多个版本以满足不同需求
 - 🌍 支持多语言界面
 - 🔧 高度可配置的任务处理选项
@@ -21,6 +21,8 @@
 - **正式版**：标准版本，适合大多数用户
 - **兼容版**：当正式版出现兼容性问题时的备选方案
 
+普通版、压缩版和兼容版通过 `@resource` 加载项目样式；对应的 `.all.user.js` 全资源版本将样式和依赖内嵌，适合资源加载受限时使用。脚本仍保留原有六种产物。
+
 ## 🚀 快速开始
 
 1. 安装所需的用户脚本管理器（如 Tampermonkey）
@@ -30,31 +32,7 @@
 
 ## 🛠 开发相关
 
-### 环境要求
-
-- Node.js: >=18.0.0
-- npm 或 yarn
-
-### 安装依赖
-
-```bash
-npm install
-# 或
-yarn install
-```
-
-### 构建命令
-
-```bash
-# 运行 ESLint 检查
-npm run lint
-
-# 修复 ESLint 问题
-npm run lint:fix
-
-# 构建项目
-npm run build
-```
+环境配置、构建、测试与排错见[开发指南](doc/docs/dev/README.md)。
 
 ## 📖 使用文档
 

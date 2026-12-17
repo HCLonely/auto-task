@@ -1,49 +1,63 @@
 /*
  * @Author       : HCLonely
  * @Date         : 2021-12-29 19:53:51
- * @LastEditTime : 2025-08-18 19:04:52
+ * @LastEditTime : 2026-09-28 17:38:06
  * @LastEditors  : HCLonely
  * @FilePath     : /auto-task/src/scripts/dataSync.ts
  * @Description  : 数据同步
  */
 
+import type { commonObject } from './dataSync.types';
 import throwError from './tools/throwError';
 import __ from './tools/i18n';
 import httpRequest from './tools/httpRequest';
-import Swal from 'sweetalert2';
+import { showDialog, toast } from './ui/dialog';
 import echoLog from './echoLog';
 import { debug } from './tools/debug';
 
-// 在文件顶部添加类型声明
-declare global {
-  interface Window {
-    handleUpload: () => Promise<void>;
-    handleDownload: () => Promise<void>;
+/** 上传和恢复备份共用此规则。授权握手和正在运行的跨页任务只属于当前设备。 */
+const shouldSyncKey = (name: string, syncHistory: boolean): boolean => {
+  if (name === 'gistOptions' || /^\w+Auth$/.test(name) ||
+      name === 'opquestsVerifyTasks' || name.startsWith('gleamPending:')) {
+    return false;
   }
-}
+  if (name.startsWith('autoTask:')) {
+    const [, , section, subkey] = name.split(':', 4);
+    if (section === 'auth' || (section === 'web' && subkey === 'auth') || section === 'gff') {
+      return false;
+    }
+    return section !== 'tasks' || syncHistory;
+  }
+  return !/^\w+Tasks-/.test(name) || syncHistory;
+};
 
 /**
  * 设置 Gist 数据
  *
- * @param {string} token - GitHub 访问令牌，用于身份验证
- * @param {string} gistId - 要更新的 Gist 的 ID
- * @param {string} fileName - 要更新的文件名
- * @param {commonObject} content - 要设置的内容对象，将被序列化为 JSON
- *
- * @returns {Promise<boolean>} 返回一个 Promise，解析为布尔值，表示操作是否成功
- * @throws {Error} 如果在设置 Gist 数据的过程中发生错误
- *
- * @description
+ * @remarks
  * 该方法使用提前返回的方式处理错误情况：
  * 1. 首先验证请求是否成功
  * 2. 然后验证状态码和内容是否匹配
  * 3. 最后处理成功情况
  * 所有错误都会被记录并返回 false
+ *
+ * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
+ *
+ * @param token - GitHub 访问令牌，用于身份验证
+ * @param gistId - 要更新的 Gist 的 ID
+ * @param fileName - 要更新的文件名
+ * @param content - 要设置的内容对象，将被序列化为 JSON
+ * @returns 返回一个 Promise，解析为布尔值，表示操作是否成功
  */
 const setGistData = async (token: string, gistId: string, fileName: string, content: commonObject): Promise<boolean> => {
   try {
-    debug('开始设置Gist数据', { gistId, fileName });
-    const logStatus = echoLog({ text: __('settingData') });
+    debug('开始设置Gist数据', {
+      gistId,
+      fileName
+    });
+    const logStatus = echoLog({
+      text: __('settingData')
+    });
 
     const contentData = JSON.stringify({
       files: {
@@ -52,29 +66,37 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
         }
       }
     });
-    debug('准备发送的数据', { contentData });
 
-    const { result, statusText, status, data } = await httpRequest({
+    const {
+      result, statusText, status, data
+    } = await httpRequest({
       url: `https://api.github.com/gists/${gistId}`,
       headers: {
         Accept: 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
         Authorization: `token ${token}`
       },
       data: contentData,
       responseType: 'json',
-      method: 'POST',
+      method: 'PATCH',
       timeout: 30000
     });
 
     if (result !== 'Success') {
-      debug('设置Gist数据失败', { result, statusText, status });
+      debug('设置Gist数据失败', {
+        result,
+        statusText,
+        status
+      });
       logStatus.error(`${result}:${statusText}(${status})`);
       return false;
     }
 
     const expectedContent = JSON.stringify(content);
     if (data?.status !== 200 || data?.response?.files?.[fileName]?.content !== expectedContent) {
-      debug('设置Gist数据验证失败', { status: data?.status, content: data?.response?.files?.[fileName]?.content });
+      debug('设置Gist数据验证失败', {
+        status: data?.status
+      });
       logStatus.error(`Error:${data?.statusText}(${data?.status})`);
       return false;
     }
@@ -83,7 +105,9 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
     logStatus.success();
     return true;
   } catch (error) {
-    debug('设置Gist数据发生错误', { error });
+    debug('设置Gist数据发生错误', {
+      error
+    });
     throwError(error as Error, 'setGistData');
     return false;
   }
@@ -92,16 +116,7 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
 /**
  * 获取指定 Gist 的数据
  *
- * @param {string} token - GitHub 访问令牌，用于身份验证
- * @param {string} gistId - 要获取的 Gist 的 ID
- * @param {string} fileName - 要获取的文件名
- * @param {boolean} [test=false] - 可选参数，指示是否进行测试，默认为 false
- *
- * @returns {Promise<boolean | globalOptions>} 返回一个 Promise
- *          成功时返回全局选项对象，失败时返回 false，测试模式下成功返回 true
- * @throws {Error} 如果在获取 Gist 数据的过程中发生错误
- *
- * @description
+ * @remarks
  * 该方法使用提前返回的方式处理各种情况：
  * 1. 首先验证请求是否成功
  * 2. 然后验证状态码
@@ -109,13 +124,30 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
  * 4. 处理测试模式
  * 5. 最后尝试解析内容
  * 所有错误都会被记录并返回 false
+ *
+ * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
+ *
+ * @param token - GitHub 访问令牌，用于身份验证
+ * @param gistId - 要获取的 Gist 的 ID
+ * @param fileName - 要获取的文件名
+ * @param test - 可选参数，指示是否进行测试，默认为 false
+ * @returns 返回一个 Promise
+ * 成功时返回以 GM 存储键索引的备份对象，失败时返回 false，测试模式下成功返回 true
  */
-const getGistData = async (token: string, gistId: string, fileName: string, test = false): Promise<boolean | globalOptions> => {
+const getGistData = async (token: string, gistId: string, fileName: string, test = false): Promise<boolean | commonObject> => {
   try {
-    debug('开始获取Gist数据', { gistId, fileName, test });
-    const logStatus = echoLog({ text: __('gettingData') });
+    debug('开始获取Gist数据', {
+      gistId,
+      fileName,
+      test
+    });
+    const logStatus = echoLog({
+      text: __('gettingData')
+    });
 
-    const { result, statusText, status, data } = await httpRequest({
+    const {
+      result, statusText, status, data
+    } = await httpRequest({
       url: `https://api.github.com/gists/${gistId}`,
       headers: {
         Accept: 'application/vnd.github.v3+json',
@@ -127,13 +159,19 @@ const getGistData = async (token: string, gistId: string, fileName: string, test
     });
 
     if (result !== 'Success') {
-      debug('获取Gist数据失败', { result, statusText, status });
+      debug('获取Gist数据失败', {
+        result,
+        statusText,
+        status
+      });
       logStatus.error(`${result}:${statusText}(${status})`);
       return false;
     }
 
     if (data?.status !== 200) {
-      debug('获取Gist数据状态码错误', { status: data?.status });
+      debug('获取Gist数据状态码错误', {
+        status: data?.status
+      });
       logStatus.error(`Error:${data?.statusText}(${data?.status})`);
       return false;
     }
@@ -154,17 +192,23 @@ const getGistData = async (token: string, gistId: string, fileName: string, test
 
     try {
       const formatedContent = JSON.parse(content);
-      debug('Gist数据解析成功', { contentLength: Object.keys(formatedContent).length });
+      debug('Gist数据解析成功', {
+        contentLength: Object.keys(formatedContent).length
+      });
       logStatus.success();
       return formatedContent;
     } catch (error) {
-      debug('Gist数据解析失败', { error });
+      debug('Gist数据解析失败', {
+        error
+      });
       logStatus.error(`Error:${__('errorRemoteDataFormat')}`);
       console.log('%c%s', 'color:white;background:red', `Auto-Task[Error]: getGistData\n${(error as Error).stack}`);
       return false;
     }
   } catch (error) {
-    debug('获取Gist数据发生错误', { error });
+    debug('获取Gist数据发生错误', {
+      error
+    });
     throwError(error as Error, 'getGistData');
     return false;
   }
@@ -180,292 +224,160 @@ interface GistOptions {
 /**
  * 同步 Gist 配置选项
  *
- * @returns {Promise<void>} 无返回值
- * @throws {Error} 如果在同步过程中发生错误
- *
- * @description
+ * @remarks
  * 该方法显示一个配置对话框，允许用户：
  * 1. 设置 GitHub Token、Gist ID 和文件名
  * 2. 选择是否同步历史记录
  * 3. 上传或下载数据
  * 所有操作都有适当的错误处理和用户反馈
+ *
+ * @returns 无返回值
  */
 const syncOptions = async (): Promise<void> => {
+  const saved = GM_getValue<GistOptions>('gistOptions') || {
+    TOKEN: '',
+    GIST_ID: '',
+    FILE_NAME: '',
+    SYNC_HISTORY: true
+  };
   try {
-    debug('开始同步选项配置');
-    const defaultOptions: GistOptions = {
-      TOKEN: '',
-      GIST_ID: '',
-      FILE_NAME: '',
-      SYNC_HISTORY: true
-    };
-
-    let syncOptions = GM_getValue<GistOptions>('gistOptions') || defaultOptions;
-    debug('获取已保存的同步选项', syncOptions);
-
-    const createForm = (options: GistOptions): string => `
-      <div class="gist-options-form">
-        <p>
+    await showDialog({
+      title: __('gistOptions'),
+      html: `
+        <form class="gist-options-form">
           <label for="github-token">Github Token</label>
-          <input
-            id="github-token"
-            class="swal2-input"
-            placeholder="Github Token"
-            value="${options.TOKEN}"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </p>
-        <p>
+          <input id="github-token" type="password" class="at-input" autocomplete="off" required />
           <label for="gist-id">Gist ID</label>
-          <input
-            id="gist-id"
-            class="swal2-input"
-            placeholder="Gist ID"
-            value="${options.GIST_ID}"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </p>
-        <p>
+          <input id="gist-id" class="at-input" autocomplete="off" required />
           <label for="file-name">${__('fileName')}</label>
-          <input
-            id="file-name"
-            class="swal2-input"
-            placeholder="${__('fileName')}"
-            value="${options.FILE_NAME}"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </p>
-        <p class="sync-history-wrapper">
-          <label for="sync-history" class="swal2-checkbox-custom">
-            <input
-              id="sync-history"
-              type="checkbox"
-              ${options.SYNC_HISTORY ? 'checked="checked"' : ''}
-            />
-            <span class="swal2-label">${__('syncHistory')}</span>
-          </label>
-        </p>
-        <div class="button-group">
-          <button id="upload-data" type="button" class="swal2-confirm swal2-styled" onclick="handleUpload()">
-            ${__('upload2gist')}
-          </button>
-          <button id="download-data" type="button" class="swal2-confirm swal2-styled" onclick="handleDownload()">
-            ${__('downloadFromGist')}
-          </button>
-        </div>
-      </div>
-    `;
-
-    /**
-     * 显示配置对话框并处理用户交互
-     *
-     * @returns {Promise<void>} 无返回值
-     * @throws {Error} 如果在显示对话框或处理用户交互过程中发生错误
-     *
-     * @description
-     * 该方法显示一个 SweetAlert2 对话框，允许用户：
-     * 1. 编辑 Gist 配置选项
-     * 2. 测试配置的有效性
-     * 3. 保存配置到存储
-     * 配置测试成功或失败都会显示相应的提示，并重新显示配置对话框
-     */
-    const showConfigDialog = async (): Promise<void> => {
-      debug('显示配置对话框');
-      const result = await Swal.fire({
-        title: __('gistOptions'),
-        html: createForm(syncOptions),
-        focusConfirm: false,
-        showLoaderOnConfirm: true,
-        footer: `<a href="https://auto-task-doc.js.org/guide/#%E6%95%B0%E6%8D%AE%E5%90%8C%E6%AD%A5" target="_blank">${__('help')}</a>`,
-        preConfirm: async () => {
-          const options: GistOptions = {
-            TOKEN: ($('#github-token').val() as string).trim(),
-            GIST_ID: ($('#gist-id').val() as string).trim(),
-            FILE_NAME: ($('#file-name').val() as string).trim(),
-            SYNC_HISTORY: $('#sync-history').prop('checked')
-          };
-          debug('保存新的同步选项', options);
-
-          GM_setValue('gistOptions', options);
-          syncOptions = options;
-
-          return await getGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME, true);
-        },
-        allowOutsideClick: () => !Swal.isLoading(),
-        confirmButtonText: __('saveAndTest'),
-        showCancelButton: true,
-        cancelButtonText: __('close')
-      });
-
-      if (result.value) {
-        debug('配置测试成功');
-        await Swal.fire({
-          icon: 'success',
-          title: __('testSuccess'),
-          timer: 2000,
-          timerProgressBar: true
+          <input id="file-name" class="at-input" autocomplete="off" required />
+          <label class="at-checkbox"><input id="sync-history" type="checkbox" />${__('syncHistory')}</label>
+          <div class="button-group">
+            <button id="upload-data" type="button" class="at-button">${__('upload2gist')}</button>
+            <button id="download-data" type="button" class="at-button">${__('downloadFromGist')}</button>
+          </div>
+        </form>`,
+      footer: `<a href="https://auto-task-doc.js.org/guide/#%E6%95%B0%E6%8D%AE%E5%90%8C%E6%AD%A5" target="_blank" rel="noopener noreferrer">${__('help')}</a>`,
+      confirmButtonText: __('saveAndTest'),
+      showCancelButton: true,
+      cancelButtonText: __('close'),
+      keepOpenOnConfirm: true,
+      /**
+       * 处理对话框确认前的校验。
+       *
+       * @param context - 当前运行上下文。
+       * @returns Promise，完成后返回操作结果；成功或无需重复处理时为 true，失败时为 false。
+       */
+      preConfirm: async (context) => {
+        const options = readOptions(context.root);
+        GM_setValue('gistOptions', options);
+        context.status(__('processingData'));
+        const success = await getGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME, true);
+        context.status(__(success ? 'testSuccess' : 'testFailed'), success ? 'success' : 'error');
+        return !!success;
+      },
+      /**
+       * 处理对话框打开事件。
+       *
+       * @param context - 当前运行上下文。
+       */
+      onOpen: (context) => {
+        /**
+         * 按标识查找数据同步对话框中的输入框。
+         *
+         * @param id - 目标标识。
+         * @returns 匹配的输入框元素。
+         */
+        const field = (id: string): HTMLInputElement => {
+          return context.root.querySelector<HTMLInputElement>(`#${id}`)!;
+        };
+        field('github-token').value = saved.TOKEN;
+        field('gist-id').value = saved.GIST_ID;
+        field('file-name').value = saved.FILE_NAME;
+        field('sync-history').checked = saved.SYNC_HISTORY;
+        /**
+         * 根据同步方向上传或下载 Gist 配置。
+         *
+         * @param direction - 操作方向。
+         * @returns 在操作完成后兑现的 Promise。
+         */
+        const transfer = async (direction: 'upload' | 'download'): Promise<void> => {
+          await context.run(async () => {
+            // Snapshot the current form before any asynchronous work. No dialog replacement or global handlers.
+            const options = readOptions(context.root);
+            GM_setValue('gistOptions', options);
+            if (direction === 'upload') {
+              context.status(__('processingData'));
+              const data: commonObject = {};
+              for (const name of GM_listValues()) {
+                if (shouldSyncKey(name, options.SYNC_HISTORY)) {
+                  data[name] = GM_getValue(name);
+                }
+              }
+              context.status(__('updatingData'));
+              const success = await setGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME, data);
+              context.status(__(success ? 'syncDataSuccess' : 'syncDataFailed'), success ? 'success' : 'error');
+            } else {
+              context.status(__('downloadingData'));
+              const data = await getGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME);
+              if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                context.status(__('checkedNoData'), 'error');
+                return;
+              }
+              context.status(__('savingData'));
+              for (const [name, value] of Object.entries(data)) {
+                if (shouldSyncKey(name, options.SYNC_HISTORY)) {
+                  GM_setValue(name, value);
+                }
+              }
+              context.status(__('syncDataSuccess'), 'success');
+            }
+          });
+        };
+        context.root.querySelector('#upload-data')!.addEventListener('click', () => {
+          void transfer('upload');
         });
-        await showConfigDialog();
-      } else if (result.value !== undefined) {
-        debug('配置测试失败');
-        await Swal.fire({
-          icon: 'error',
-          title: __('testFailed'),
-          timer: 2000,
-          timerProgressBar: true
+        context.root.querySelector('#download-data')!.addEventListener('click', () => {
+          void transfer('download');
         });
-        await showConfigDialog();
       }
-    };
-
-    /**
-     * 处理数据上传事件
-     *
-     * @returns {Promise<void>} 无返回值
-     * @throws {Error} 如果在上传过程中发生错误
-     *
-     * @description
-     * 该方法执行以下操作：
-     * 1. 验证必要的配置信息是否存在
-     * 2. 收集需要同步的数据
-     * 3. 过滤掉不需要同步的数据（如认证信息）
-     * 4. 根据用户选择决定是否同步历史记录
-     * 5. 上传数据到 Gist
-     * 6. 显示操作结果提示
-     */
-    const handleUpload = async (): Promise<void> => {
-      debug('开始处理数据上传');
-      const options = GM_getValue<GistOptions>('gistOptions');
-      if (!options?.TOKEN || !options?.GIST_ID || !options?.FILE_NAME) {
-        debug('配置信息不完整');
-        await Swal.fire({
-          icon: 'error',
-          title: __('saveAndTestNotice')
-        });
-        await showConfigDialog();
-        return;
-      }
-
-      debug('显示数据处理提示');
-      Swal.fire({
-        icon: 'info',
-        title: __('processingData'),
-        allowOutsideClick: false
-      });
-
-      const data: commonObject = {};
-      const names = GM_listValues();
-      const syncHistory = $('#sync-history').prop('checked');
-      debug('开始收集数据', { namesCount: names.length, syncHistory });
-
-      for (const name of names) {
-        if (name === 'gistOptions' || /^[\w]+?Auth$/.test(name)) continue;
-        if (!syncHistory && /^[\w]+?Tasks-/.test(name)) continue;
-        data[name] = GM_getValue(name);
-      }
-      debug('数据收集完成', { dataKeysCount: Object.keys(data).length });
-
-      Swal.update({
-        icon: 'info',
-        title: __('updatingData')
-      });
-
-      const success = await setGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME, data);
-      debug('数据上传完成', { success });
-      await Swal.fire({
-        icon: success ? 'success' : 'error',
-        title: __(success ? 'syncDataSuccess' : 'syncDataFailed'),
-        timer: 2000,
-        timerProgressBar: true
-      });
-    };
-
-    /**
-     * 处理数据下载事件
-     *
-     * @returns {Promise<void>} 无返回值
-     * @throws {Error} 如果在下载过程中发生错误
-     *
-     * @description
-     * 该方法执行以下操作：
-     * 1. 验证必要的配置信息是否存在
-     * 2. 从 Gist 获取数据
-     * 3. 验证获取的数据是否有效
-     * 4. 根据用户选择决定是否同步历史记录
-     * 5. 将数据保存到本地存储
-     * 6. 显示操作结果提示
-     */
-    const handleDownload = async (): Promise<void> => {
-      debug('开始处理数据下载');
-      const options = GM_getValue<GistOptions>('gistOptions');
-      if (!options?.TOKEN || !options?.GIST_ID || !options?.FILE_NAME) {
-        debug('配置信息不完整');
-        await Swal.fire({
-          icon: 'error',
-          title: __('saveAndTestNotice')
-        });
-        await showConfigDialog();
-        return;
-      }
-
-      debug('显示数据下载提示');
-      Swal.fire({
-        icon: 'info',
-        title: __('downloadingData'),
-        allowOutsideClick: false
-      });
-
-      const data = await getGistData(options.TOKEN, options.GIST_ID, options.FILE_NAME);
-      if (!data || typeof data === 'boolean') {
-        debug('未检测到远程数据');
-        await Swal.fire({
-          icon: 'error',
-          title: __('checkedNoData')
-        });
-        await showConfigDialog();
-        return;
-      }
-
-      debug('开始保存数据');
-      Swal.update({
-        icon: 'info',
-        title: __('savingData')
-      });
-
-      const syncHistory = $('#sync-history').prop('checked');
-      let savedCount = 0;
-      for (const [name, value] of Object.entries(data)) {
-        if (!syncHistory && /^[\w]+?Tasks-/.test(name)) continue;
-        GM_setValue(name, value);
-        savedCount += 1;
-      }
-      debug('数据保存完成', { savedCount });
-
-      await Swal.fire({
-        icon: 'success',
-        title: __('syncDataSuccess'),
-        timer: 2000,
-        timerProgressBar: true
-      });
-    };
-
-    unsafeWindow.handleUpload = handleUpload;
-    unsafeWindow.handleDownload = handleDownload;
-    await showConfigDialog();
+    });
   } catch (error) {
-    debug('同步选项发生错误', { error });
-    throwError(error as Error, 'syncOptions');
-    await Swal.fire({
-      icon: 'error',
+    toast({
       title: __('error'),
-      text: error instanceof Error ? error.message : 'Unknown error occurred',
-      timer: 3000,
-      timerProgressBar: true
+      text: error instanceof Error ? error.message : String(error),
+      icon: 'error'
     });
   }
+};
+
+/**
+ * 读取并应用已保存的配置选项。
+ *
+ * @param root - 查找或渲染的根节点。
+ * @returns 从表单读取的 Gist 同步配置。
+ * @throws Error - 触发 __('saveAndTestNotice') 错误条件时抛出。
+ */
+const readOptions = (root: HTMLDialogElement): GistOptions => {
+  /**
+   * 读取当前值。
+   *
+   * @param id - 目标标识。
+   * @returns 处理后的字符串。
+   */
+  const value = (id: string): string => {
+    return root.querySelector<HTMLInputElement>(`#${id}`)!.value.trim();
+  };
+  const options = {
+    TOKEN: value('github-token'),
+    GIST_ID: value('gist-id'),
+    FILE_NAME: value('file-name'),
+    SYNC_HISTORY: root.querySelector<HTMLInputElement>('#sync-history')!.checked
+  };
+  if (!options.TOKEN || !options.GIST_ID || !options.FILE_NAME) {
+    throw new Error(__('saveAndTestNotice'));
+  }
+  return options;
 };
 
 export default syncOptions;

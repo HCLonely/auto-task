@@ -12,7 +12,7 @@
 // @updateURL          __UPDATE_URL__
 // @installURL         __UPDATE_URL__
 // @downloadURL        __UPDATE_URL__
-// @icon               https://auto-task.hclonely.com/favicon.ico
+// @icon               https://auto-task.hclonely.com/auto-task.png
 // @tag                games
 
 // @include            *://freeanywhere.net/*

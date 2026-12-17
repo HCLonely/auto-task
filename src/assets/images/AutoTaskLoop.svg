@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16">
+  <title>Auto-Task</title>
+  <defs>
+    <linearGradient id="blue" x2=".82" y2="1">
+      <stop stop-color="#00baf9"/>
+      <stop offset=".52" stop-color="#1161f6"/>
+      <stop offset="1" stop-color="#1722c6"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#blue)"/>
+  <path d="M52 40 A21.5 21.5 0 1 1 49.5 19.5" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M43.5 22.5 56 14 55 29Z" stroke="#fff" stroke-width="3" stroke-linejoin="round" fill="#fff"/>
+  <path d="M37 19 34 29 H41 L26 45 29 35 H22 Z" fill="#56ffca" stroke="#56ffca" stroke-width="2" stroke-linejoin="round"/>
+</svg>

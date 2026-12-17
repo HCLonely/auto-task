@@ -16,7 +16,7 @@ import Twitter from '../assets/images/Twitter.svg';
 import Reddit from '../assets/images/Reddit.svg';
 import Youtube from '../assets/images/Youtube.svg';
 import Vk from '../assets/images/Vk.svg';
-import AutoTask from '../assets/images/AutoTask.svg';
+import AutoTask from '../assets/images/AutoTaskLoop.svg';
 
 type IconKeys = '[ASF]' | '[Web]' | '[Twitch]' | '[Instagram]' | '[Twitter]' | '[Reddit]' | '[Youtube]' | '[Vk]' | '[AutoTask]';
 const ICONS: Record<IconKeys, string> = {

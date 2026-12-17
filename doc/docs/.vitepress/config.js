@@ -28,7 +28,7 @@ export default defineConfig({
   title: 'Auto Task',
   lastUpdated: true,
   rewrites: id => id.replace(/(^|\/)README\.md$/, '$1index.md'),
-  head: [['link', { rel: 'icon', href: '/favicon.ico' }]],
+  head: [['link', { rel: 'icon', href: '/auto-task.png' }]],
   locales: {
     root: {
       label: '简体中文',

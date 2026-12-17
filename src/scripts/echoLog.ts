@@ -10,6 +10,7 @@ import throwError from './tools/throwError';
 import __ from './tools/i18n';
 import ASF from '../assets/images/ASF.svg';
 import Web from '../assets/images/Web.svg';
+import SteamGFF from '../assets/images/SteamGFF.svg';
 import Twitch from '../assets/images/Twitch.svg';
 import Instagram from '../assets/images/Instagram.svg';
 import Twitter from '../assets/images/Twitter.svg';
@@ -18,10 +19,11 @@ import Youtube from '../assets/images/Youtube.svg';
 import Vk from '../assets/images/Vk.svg';
 import AutoTask from '../assets/images/AutoTaskLoop.svg';
 
-type IconKeys = '[ASF]' | '[Web]' | '[Twitch]' | '[Instagram]' | '[Twitter]' | '[Reddit]' | '[Youtube]' | '[Vk]' | '[AutoTask]';
+type IconKeys = '[ASF]' | '[Web]' | '[SteamGFF]' | '[Twitch]' | '[Instagram]' | '[Twitter]' | '[Reddit]' | '[Youtube]' | '[Vk]' | '[AutoTask]';
 const ICONS: Record<IconKeys, string> = {
   '[ASF]': ASF,
   '[Web]': Web,
+  '[SteamGFF]': SteamGFF,
   '[Twitch]': Twitch,
   '[Instagram]': Instagram,
   '[Twitter]': Twitter,

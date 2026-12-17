@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 128 128">
+  <title>SteamGFF</title>
+  <path fill="#09e5d7" d="M0 0h128v128H0z"/>
+  <g fill="none" stroke="#0b1118" stroke-width="7.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-4 64.8C12 58.1 23.2 50.7 32.1 37.8C42.7 22.8 61.7 19.1 77.1 28.6L103.8 47.7C110.8 52.7 111.4 60.6 107.3 68.3C104.2 74.3 98.8 76.2 92.6 73L57.1 55.1"/>
+    <path d="M90.8 72.1L88.1 77.8Q83.4 87.5 72.9 83.4L45.9 72L39.2 94.9"/>
+    <path d="M34.8 94.9H52.9A11.7 11.7 0 0 1 64.6 106.6V112.1A5.9 5.9 0 0 1 52.8 112.1A5.6 5.6 0 0 0 47.2 106.5H23.4"/>
+    <path d="M32.9 106.5Q21.6 121.8-2 126"/>
+  </g>
+  <circle fill="#0b1118" cx="74.2" cy="49.6" r="3.8"/>
+</svg>

@@ -14,6 +14,9 @@ import echoLog from './echoLog';
 import __ from './tools/i18n';
 import { debug } from './tools/debug';
 
+/** 构建全资源版时注入，普通版沿用脚本名称。 */
+declare const AUTO_TASK_ALL_FILENAME: string;
+
 /**
  * package.json 文件的接口定义
  * @interface PackageJson
@@ -164,28 +167,6 @@ const hasNewVersion = (currentVersion: string, remoteVersion: string): boolean =
 };
 
 /**
- * 获取更新链接
- *
- * @remarks
- * 根据提供的更新源标识符返回对应的更新链接，支持不区分大小写的匹配
- *
- * @param updateSource - 更新源标识符（github/jsdelivr/standby）
- * @returns 对应的更新链接，如果提供的更新源无效则返回 GitHub 的更新链接
- */
-const getUpdateLink = (updateSource: string): string => {
-  debug('获取更新链接', {
-    updateSource
-  });
-  const source = updateSource.toLowerCase();
-  const link = UPDATE_LINKS[source as keyof typeof UPDATE_LINKS] || UPDATE_LINKS.github;
-  debug('选择的更新链接', {
-    source,
-    link
-  });
-  return link;
-};
-
-/**
  * 显示更新信息
  *
  * @remarks
@@ -201,7 +182,8 @@ const showUpdateInfo = (packageData: PackageJson, currentVersion: string, update
     newVersion: packageData.version
   });
   if (hasNewVersion(currentVersion, packageData.version)) {
-    const scriptUrl = `${updateLink}dist/${GM_info.script.name}.user.js`;
+    const fileName = typeof AUTO_TASK_ALL_FILENAME === 'string' ? AUTO_TASK_ALL_FILENAME : `${GM_info.script.name}.user.js`;
+    const scriptUrl = `${updateLink}dist/${fileName}`;
     debug('发现新版本，显示更新通知', {
       scriptUrl
     });
@@ -237,43 +219,26 @@ const updateChecker = async (): Promise<void> => {
   try {
     debug('开始检查更新流程');
     const currentVersion = GM_info.script.version;
-    const updateSource = globalOptions.other.autoUpdateSource;
+    const updateSource = globalOptions.other.autoUpdateSource.toLowerCase();
     debug('当前配置', {
       currentVersion,
       updateSource
     });
 
-    let packageData: PackageJson | false = false;
-
-    if (['github', 'jsdelivr', 'standby'].includes(updateSource.toLowerCase())) {
-      debug('使用指定的更新源', {
-        updateSource
-      });
-      const updateLink = getUpdateLink(updateSource);
-      packageData = await checkUpdate(updateLink, false);
-    } else {
-      debug('按优先级尝试不同的更新源');
-      for (const source of ['github', 'jsdelivr', 'standby'] as const) {
-        debug('尝试更新源', {
-          source
-        });
-        packageData = await checkUpdate(UPDATE_LINKS[source], true);
-        if (packageData) {
-          debug('成功获取更新信息', {
-            source
-          });
-          break;
-        }
+    const auto = !Object.hasOwn(UPDATE_LINKS, updateSource);
+    const links = auto ? Object.values(UPDATE_LINKS) : [UPDATE_LINKS[updateSource]];
+    for (const updateLink of links) {
+      const packageData = await checkUpdate(updateLink, auto);
+      if (packageData) {
+        // 检测和下载共用同一个源，自动切换后不再按配置重新推断。
+        showUpdateInfo(packageData, currentVersion, updateLink);
+        return;
       }
     }
-
-    if (!packageData) {
+    if (auto) {
       debug('所有更新源检查失败');
       echoLog({}).error(__('checkUpdateFailed'));
-      return;
     }
-
-    showUpdateInfo(packageData, currentVersion, getUpdateLink(updateSource));
   } catch (error) {
     debug('更新检查过程发生错误', {
       error

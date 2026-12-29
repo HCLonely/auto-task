@@ -185,6 +185,7 @@ export default defineConfig([globalIgnores([
         camelcase: ["error", {
             allow: [
                 "GM_info",
+                "GM_addValueChangeListener",
                 "GM_setValue",
                 "GM_getValue",
                 "GM_deleteValue",

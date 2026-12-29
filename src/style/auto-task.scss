@@ -426,6 +426,13 @@
     display: flex !important;
     margin: 0 auto !important;
     padding: 6px 12px !important;
+
+    &[aria-disabled="true"] {
+      cursor: progress !important;
+      opacity: 0.55 !important;
+      transform: none !important;
+      animation: none !important;
+    }
   }
 }
 

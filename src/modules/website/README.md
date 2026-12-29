@@ -24,4 +24,6 @@ const WebsiteClass = AutoTaskWebsite.Websites.find(Website => Website.test());
 
 网站实现继续复用 `src/scripts/` 中的配置、日志、工具和社交兼容层。浏览器入口同时暴露主脚本使用的共享运行时命名空间，构建时将主脚本的对应引用指向同一实例，避免配置和日志状态重复。
 
-运行 `npm run test:modules` 构建并验证 `@require` 加载、网站导出、共享配置及三个全依赖版本的内嵌顺序。
+继承 `Website` 的站点通过 `toggleTask` 自动互斥执行和撤销操作。自定义入口如果绕过 `toggleTask`，应使用同一实例的 `taskBatch.run` 包裹整个异步操作，并等待所有已发出的请求结束。批次运行期间，重复调用会直接返回 `false`，不会排队。验证流程内部调用 `getKey` 时应沿用当前批次，避免重复加锁。
+
+运行 `npm test` 检查代码规范和类型。运行 `npm run build:all` 后，在浏览器中分别检查外部资源版的 `@require` 加载及全资源版的内嵌依赖，确认两个版本都能识别站点并初始化按钮。

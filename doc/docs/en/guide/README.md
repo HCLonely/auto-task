@@ -201,8 +201,9 @@ In Global Settings, expand **All websites** beside a social task type. The first
 
 ## Task History
 
-- There is a task history button in the upper right corner of the [Settings page](https://auto-task.hclonely.com/setting.html).
-- You can also open the task history by using the method of opening [Website Settings](#website-settings).
+Task history is on by default. To stop recording, open the [Settings page](https://auto-task.hclonely.com/setting.html), go to `Global Options` → `Other`, turn off `Record task history`, and click `SaveSettings`. You can also change this option from the userscript menu.
+
+Tasks still run when recording is off. Select `TasksHistory` to view or manage existing records. Tasks run while recording is off cannot be undone from the history page. Turning recording back on only affects future tasks.
 
 ## Data Synchronization
 

@@ -167,7 +167,13 @@ class SweepWidget extends Website {
    *
    * @returns 如果任务成功执行，则返回 true；否则返回 false。
    */
-  async doTask(): Promise<boolean> {
+  doTask(): Promise<boolean> {
+    return this.taskBatch.run(() => {
+      return this.#doTask();
+    });
+  }
+
+  async #doTask(): Promise<boolean> {
     try {
       debug('开始执行任务');
       if ($('#unlock_rewards_main_wrapper').length === 0) {

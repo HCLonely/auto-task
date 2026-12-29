@@ -112,17 +112,15 @@ class History extends Keylol {
         count: data.length
       });
 
-      const tasksHistory = data
-        .map((value) => {
-          return (TASK_HISTORY_PATTERN.test(value) ? value : null);
-        })
-        .filter((value) => {
-          return value;
-        }) as Array<string>;
+      const tasksHistory = data.filter((key) => {
+        // 旧版本可能写入 fawTasks-undefined，不能将无归属的任务用于撤销。
+        return TASK_HISTORY_PATTERN.test(key) && (!key.startsWith('fawTasks-') || /^fawTasks-\d+$/.test(key));
+      });
       debug('筛选任务历史记录', {
         count: tasksHistory.length
       });
 
+      this.#bindDeleteEvent();
       tasksHistory.forEach((item) => {
         debug('处理任务项', {
           item
@@ -154,13 +152,9 @@ class History extends Keylol {
         count: data.length
       });
 
-      const tasksHistory = data
-        .map((value) => {
-          return (TASK_HISTORY_PATTERN.test(value) ? value : null);
-        })
-        .filter((value) => {
-          return value;
-        }) as Array<string>;
+      const tasksHistory = data.filter((key) => {
+        return TASK_HISTORY_PATTERN.test(key);
+      });
       debug('筛选要清除的任务历史记录', {
         count: tasksHistory.length
       });
@@ -171,6 +165,8 @@ class History extends Keylol {
         });
         GM_deleteValue(item);
       });
+      $('body.auto-task-history > .container').empty();
+      this.tasks = [];
 
       debug('历史记录清除完成');
       toast({
@@ -226,7 +222,6 @@ class History extends Keylol {
       });
       const html = this.#generateTaskHtml(tasks);
       this.#appendTaskToContainer(item, title, link, html, tasksData.time);
-      this.#bindDeleteEvent();
       debug('任务项添加完成', {
         item
       });
@@ -438,7 +433,7 @@ class History extends Keylol {
    * 绑定删除事件的私有方法
    *
    * @remarks
-   * 该方法为所有删除按钮绑定点击事件。
+   * 每次重建历史页只给新容器绑定一次事件，兼容后来添加的卡片和按钮内的图标。
    * 点击删除按钮时，会从存储中删除对应的任务数据，
    * 并从页面中移除相应的任务卡片元素。
    * 操作成功或失败都会显示相应的提示信息。
@@ -446,7 +441,7 @@ class History extends Keylol {
   #bindDeleteEvent(): void {
     try {
       debug('开始绑定删除事件');
-      $('span.delete-task').on('click', function () {
+      $('body.auto-task-history > .container').on('click', 'span.delete-task', function () {
         const itemName = $(this).attr('data-name');
         debug('点击删除按钮', {
           itemName

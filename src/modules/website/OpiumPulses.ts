@@ -13,6 +13,7 @@ import __ from '../../scripts/tools/i18n';
 import httpRequest from '../../scripts/tools/httpRequest';
 import { globalOptions } from '../../scripts/globalOptions';
 import { debug } from '../../scripts/tools/debug';
+import { TaskBatch } from './taskBatch';
 
 /**
  * 检查当前用户信息。
@@ -42,6 +43,7 @@ const defaultOptions = {
  * - `buttons`（`Array<string>`）：可用的任务按钮名称数组，包括 'doFreeTask' 和 'doPointTask'。
  */
 class OpiumPulses {
+  readonly taskBatch = new TaskBatch();
   name = 'OpiumPulses';
   options = {
     ...defaultOptions,
@@ -113,7 +115,9 @@ class OpiumPulses {
   async doFreeTask(): Promise<void> {
     try {
       debug('开始执行免费任务');
-      this.#toggleTask('FREE');
+      await this.taskBatch.run(() => {
+        return this.#toggleTask('FREE');
+      });
     } catch (error) {
       debug('执行免费任务失败', {
         error
@@ -135,15 +139,17 @@ class OpiumPulses {
   async doPointTask(): Promise<void> {
     try {
       debug('开始执行积分任务');
-      const pointsText = $('.page-header__nav-func-user-nav-items.points-items').text();
-      const pointsMatch = pointsText.match(/[\d]+/gim)?.[0] || '0';
-      this.myPoints = parseInt(pointsMatch, 10);
-      debug('获取当前积分', {
-        pointsText,
-        pointsMatch,
-        myPoints: this.myPoints
+      await this.taskBatch.run(() => {
+        const pointsText = $('.page-header__nav-func-user-nav-items.points-items').text();
+        const pointsMatch = pointsText.match(/[\d]+/gim)?.[0] || '0';
+        this.myPoints = parseInt(pointsMatch, 10);
+        debug('获取当前积分', {
+          pointsText,
+          pointsMatch,
+          myPoints: this.myPoints
+        });
+        return this.#toggleTask('points');
       });
-      this.#toggleTask('points');
     } catch (error) {
       debug('执行积分任务失败', {
         error

@@ -15,6 +15,7 @@ import { getUrlQuery } from '../../scripts/tools/tools';
 import httpRequest from '../../scripts/tools/httpRequest';
 import { globalOptions } from '../../scripts/globalOptions';
 import { debug } from '../../scripts/tools/debug';
+import { TaskBatch } from './taskBatch';
 
 /**
  * 提取 URL 路径。
@@ -42,6 +43,7 @@ declare function urlPath(value?: string): string
  * 5. 无论用户选择确认还是取消，最终都返回 true（除非发生错误）。
  */
 class Indiedb {
+  readonly taskBatch = new TaskBatch();
   name = 'Indiedb';
   buttons: Array<string> = [
     'doTask'
@@ -106,7 +108,13 @@ class Indiedb {
    *
    * @returns 如果任务成功执行，则返回 true；否则返回 false。
    */
-  async doTask(): Promise<boolean> {
+  doTask(): Promise<boolean> {
+    return this.taskBatch.run(() => {
+      return this.#doTask();
+    });
+  }
+
+  async #doTask(): Promise<boolean> {
     try {
       debug('开始执行任务');
       if (!await this.#join()) {

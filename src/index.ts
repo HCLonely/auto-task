@@ -120,12 +120,34 @@ const initializeUI = (website: Website): void => {
 
   if (website.buttons && $autoTaskButtons.children().length === 0) {
     $autoTaskButtons.addClass(`${website.name}-buttons`);
+    const { taskBatch } = website;
+    const taskActions = new Set(['doTask', 'undoTask', 'doFreeTask', 'doPointTask', 'verifyTask', 'getKey']);
+    if (taskBatch) {
+      // 快捷键和按钮共用站点的批次状态，隐藏面板、查看日志等操作保持可用。
+      taskBatch.onChange = (running) => {
+        $autoTaskButtons.find('[data-task-action]').attr('aria-disabled', String(running));
+      };
+    }
 
     for (const button of website.buttons) {
-      // const buttonMethod = website[button] as (() => void) | undefined;
       if (website[button]) {
         const btnElement = $(`<p><a class="auto-task-website-btn ${website.name}-button" href="javascript:void(0);" target="_self">${__(button)}</a></p>`);
-        btnElement.find('a.auto-task-website-btn').on('click', () => {
+        const $button = btnElement.find('a.auto-task-website-btn');
+        if (taskActions.has(button)) {
+          $button.attr('data-task-action', button);
+        }
+        $button.on('click', (event) => {
+          event.preventDefault();
+          if ($button.attr('aria-disabled') === 'true') {
+            return;
+          }
+          // 验证过程中可能调用 getKey，仅对用户手动触发的最外层操作加锁。
+          if (taskBatch && (button === 'verifyTask' || button === 'getKey')) {
+            void taskBatch.run(() => {
+              return website[button]();
+            });
+            return;
+          }
           website[button]();
         });
         $autoTaskButtons.append(btnElement);

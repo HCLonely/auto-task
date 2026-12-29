@@ -108,10 +108,11 @@ export interface GlobalOptions {
   other: {
     twitterVerifyId: string
     youtubeVerifyChannel: string
-    autoUpdateSource: 'github' | 'jsdelivr' | 'standby'
+    autoUpdateSource: 'github' | 'jsdelivr' | 'standby' | 'auto'
     language: string
     checkLogin: boolean
     checkLeftKey: boolean
+    recordTaskHistory: boolean
     defaultShowButton: boolean
     defaultShowLog: boolean
     debug: boolean

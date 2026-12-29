@@ -9,6 +9,7 @@
 
 import type { WebsiteSocialPayload, WebsiteStoredTasksInput, WebsiteTask, socialInitialized, steamWebTasks } from './types';
 import { globalOptions } from '../../scripts/globalOptions';
+import { getTaskHistoryRevision } from '../../scripts/taskHistory';
 import throwError from '../../scripts/tools/throwError';
 import type Reddit from '../social/reddit';
 import type Twitch from '../social/twitch';
@@ -22,6 +23,7 @@ import { visitLink } from '../../scripts/tools/tools';
 import echoLog from '../../scripts/echoLog';
 import __ from '../../scripts/tools/i18n';
 import { debug } from '../../scripts/tools/debug';
+import { TaskBatch } from './taskBatch';
 import {
   getSocialPayloadEntry,
   getGFFPayloadEntry,
@@ -67,6 +69,7 @@ const steamCommunityLinks = new Set<keyof steamWebTasks>([
 abstract class Website {
   abstract name: string;
   abstract buttons: Array<string>;
+  readonly taskBatch = new TaskBatch();
   tasks: Array<WebsiteTask> = [];
   giveawayId!: string;
   // EventEmitter!: EventEmitter3
@@ -155,7 +158,12 @@ abstract class Website {
 
   /** 并行检查本批任务所需的平台，并缓存已通过的授权状态。 */
   protected async initSocial(payload: WebsiteSocialPayload): Promise<boolean> {
-    const options = JSON.stringify([globalOptions.doTask, globalOptions.undoTask, globalOptions.ASF, globalOptions.other.twitterVerifyId, globalOptions.other.youtubeVerifyChannel, GM_getValue('whiteList', {})]);
+    // 切换历史记录开关时重新创建客户端，避免把关闭期间的内存任务补写到历史中。
+    const options = JSON.stringify([
+      globalOptions.doTask, globalOptions.undoTask, globalOptions.ASF,
+      globalOptions.other.twitterVerifyId, globalOptions.other.youtubeVerifyChannel,
+      getTaskHistoryRevision(), GM_getValue('whiteList', {})
+    ]);
     if (this.socialOptions && this.socialOptions !== options) {
       for (const platform of ['steam', ...Object.keys(socialPlatforms) as SocialPlatform[]] as const) {
         this.social[platform]?.dispose();
@@ -236,6 +244,9 @@ abstract class Website {
 
   /** 保存本次可撤销的操作，保留以前执行过、如今被设置排除的记录。 */
   protected saveUndoHistory(key: string, candidates: WebsiteTask[]): void {
+    if (getTaskHistoryRevision() === null) {
+      return;
+    }
     const enabled = (task: WebsiteTask) => {
       return isWebsiteTaskEnabled(task, 'do', this.name, globalOptions);
     };
@@ -266,7 +277,19 @@ abstract class Website {
    * @param action - 要执行的操作类型，'do' 表示执行任务，'undo' 表示撤销任务。
    * @returns 如果任务切换成功，则返回 true；否则返回 false。
    */
-  protected async toggleTask(action: 'do' | 'undo'): Promise<boolean> {
+  protected toggleTask(action: 'do' | 'undo'): Promise<boolean> {
+    return this.taskBatch.run(() => {
+      return this.#executeTasks(action);
+    });
+  }
+
+  async #executeTasks(action: 'do' | 'undo'): Promise<boolean> {
+    const pendingTasks: Array<Promise<{
+      social: string;
+      result: SocialTaskResult;
+      tasks?: Array<WebsiteTask>;
+      gff?: boolean;
+    }>> = [];
     try {
       debug('开始切换任务状态', {
         action
@@ -305,12 +328,6 @@ abstract class Website {
 
       debug('初始化社交媒体');
       const allSocialReady = normalTasks.length === 0 || await this.initSocial(payload);
-      const pro: Array<Promise<{
-        social: string;
-        result: SocialTaskResult;
-        tasks?: Array<WebsiteTask>;
-        gff?: boolean;
-      }>> = [];
       const doTask = action === 'do';
       const targetDone = doTask;
 
@@ -356,7 +373,7 @@ abstract class Website {
         }),
         gff = false
       ) => {
-        pro.push(promise.then((result) => {
+        pendingTasks.push(promise.then((result) => {
           return {
             social,
             result,
@@ -462,7 +479,7 @@ abstract class Website {
           linksCount: payload.links.length
         });
         for (const link of payload.links) {
-          pro.push(visitLink(link).then((result) => {
+          pendingTasks.push(visitLink(link).then((result) => {
             return {
               social: 'links',
               result: {
@@ -485,7 +502,7 @@ abstract class Website {
         }).length > 0;
         if (hasExtra) {
           debug('处理额外任务');
-          pro.push(this.extraDoTask(payload.extra).then((result) => {
+          pendingTasks.push(this.extraDoTask(payload.extra).then((result) => {
             return {
               social: 'extra',
               result
@@ -495,10 +512,22 @@ abstract class Website {
       }
 
       debug('等待所有任务完成');
-      const results = await Promise.all(pro);
-      for (const {
-        social, result, tasks, gff
-      } of results) {
+      // 某个平台抛错时也要等其余平台结束，防止下一批与仍在执行的请求重叠。
+      const results = await Promise.allSettled(pendingTasks);
+      let success = allSocialReady;
+      let firstError: Error | undefined;
+      for (const entry of results) {
+        if (entry.status === 'rejected') {
+          success = false;
+          firstError ??= entry.reason instanceof Error ? entry.reason : new Error(String(entry.reason));
+          continue;
+        }
+        const {
+          social, result, tasks, gff
+        } = entry.value;
+        if (!(typeof result === 'boolean' ? result : result.success)) {
+          success = false;
+        }
         if (social === 'links') {
           if (typeof result !== 'boolean') {
             for (const task of normalTasks.filter((selectedTask) => {
@@ -534,18 +563,21 @@ abstract class Website {
         applySocialResult(tasks || [], result, gff);
       }
 
-      if (!allSocialReady || !results.every(({ result }) => {
-        return (typeof result === 'boolean' ? result : result.success);
-      })) {
+      if (!success) {
         debug('任务执行失败', {
           results
         });
+        if (firstError) {
+          throwError(firstError, 'Website.toggleTask');
+        }
         return false;
       }
       debug('所有任务完成');
       echoLog({}).success(__('allTasksComplete'));
       return true;
     } catch (error) {
+      // 后续平台在创建请求时同步抛错，也要等已经发出的请求结束再释放批次。
+      await Promise.allSettled(pendingTasks);
       debug('切换任务失败', {
         error
       });

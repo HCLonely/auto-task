@@ -16,9 +16,15 @@
   const resourcePaths = {
     autoTaskStyle: './dist/auto-task.css'
   };
+  const headerEnd = '// ==/UserScript==';
   for (const name of ['auto-task', 'auto-task.compatibility', 'auto-task.min']) {
+    const fileName = `${name}.all.user.js`;
     const source = fs.readFileSync(`./dist/${name}.user.js`, 'utf8');
-    const headerText = source.slice(0, source.indexOf('// ==/UserScript=='));
+    const headerEndIndex = source.indexOf(headerEnd);
+    if (headerEndIndex < 0) {
+      throw new Error(`Missing userscript header in ${name}.user.js`);
+    }
+    const headerText = source.slice(0, headerEndIndex);
     const requireJsName = [...headerText.matchAll(/\/\/ @require[^\S\r\n]+(https?:\/\/\S+)/g)]
       .map((match) => path.posix.basename(new URL(match[1]).pathname));
     const requireJsText = requireJsName.map((file) => fs.readFileSync(path.join(
@@ -30,15 +36,20 @@
         if (!resourcePath) throw new Error(`Unknown resource: ${match[1]}`);
         return [match[1], fs.readFileSync(resourcePath, 'utf8')];
       }));
-    const output = source
+    // 保留 @name 和 @namespace，升级全资源版时继续沿用原有设置和历史。
+    const header = headerText
+      .replace(/^(\/\/ @(?:updateURL|installURL|downloadURL)[ \t]+\S+\/)[^/\s]+\.user\.js/gm, `$1${fileName}`)
       .replace(/\/\/ @require[^\r\n]*\r?\n/g, '')
-      .replace(/\/\/ @resource[^\r\n]*\r?\n/g, '')
+      .replace(/\/\/ @resource[^\r\n]*\r?\n/g, '');
+    const body = source.slice(headerEndIndex + headerEnd.length)
       .replace(/GM_getResourceText\(\s*(['"])(\w+)\1\s*\)/g, (match, quote, resourceName) => {
         if (!Object.hasOwn(resources, resourceName)) throw new Error(`Missing resource: ${resourceName}`);
         return JSON.stringify(resources[resourceName]);
-      })
-      .replace('// ==/UserScript==', () => `// ==/UserScript==\n\n${requireJsText}`);
-    fs.writeFileSync(`./dist/${name}.all.user.js`, output);
+      });
+    // 普通版和对应的全资源版共用脚本名，更新提示需要单独记录全资源版文件名。
+    const bundleInfo = `const AUTO_TASK_ALL_FILENAME = ${JSON.stringify(fileName)};`;
+    const output = `${header}${headerEnd}\n\n${requireJsText}\n${bundleInfo}${body}`;
+    fs.writeFileSync(`./dist/${fileName}`, output);
   }
 
   console.log(`All static version files generated ${chalk.default.green.bold('successfully')}!`);

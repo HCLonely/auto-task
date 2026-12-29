@@ -7,6 +7,8 @@
  * @Description  : 网站任务、配置与社交平台交互类型定义
  */
 
+import type { TaskBatch } from './taskBatch';
+
 export interface fawTaskInfo {
   id: string
   title: string
@@ -193,6 +195,7 @@ export interface WebsiteOptions {
 
 export interface Website {
   name: string;
+  taskBatch?: TaskBatch;
   /**
    * 检查当前页面是否属于此网站处理器支持的页面。
    *

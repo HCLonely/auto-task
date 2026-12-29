@@ -218,6 +218,7 @@ const data = {
   globalOptions: 'Global Options',
   checkLogin: 'Login detection</br>Need to log in to the website automatically log in, part of this website supports.',
   checkLeftKey: 'Key remaining detection</br>The end of the giveaway event prompts whether to close or not, part of this website supports.',
+  recordTaskHistory: 'Record task history<br>Turning this off keeps existing history. New tasks cannot be undone from history.',
   twitterVerifyId: 'Verify Twitter token by trying to follow the account.</br>The default is the official Twitter account 783214.</br>' +
     'If you don\'t want to follow the official account, you can change it to your own account.',
   youtubeVerifyChannel: 'Verify YouTube token by trying to subscribe to the channel.</br>' +

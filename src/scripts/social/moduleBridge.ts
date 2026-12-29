@@ -9,6 +9,7 @@
 
 import type { GMAuthAPI } from '../../modules/social/steam';
 import type { SocialStatusEvent, StatusListener } from '../../modules/social/social/types';
+import { getTaskHistoryRevision } from '../taskHistory';
 import echoLog from '../echoLog';
 import __ from '../tools/i18n';
 import { debug } from '../tools/debug';
@@ -44,6 +45,7 @@ const writeGMValue = (key: string, value: unknown): void => {
  */
 export const projectGM = (platform: string): GMAuthAPI => {
   const namespace = moduleNamespace(platform);
+  const historyRevision = getTaskHistoryRevision();
   const legacyKeys: Record<string, string> = {
     [`${namespace}:auth`]: `${platform}Auth`,
     [`${namespace}:cache`]: `${platform}Cache`
@@ -100,6 +102,10 @@ export const projectGM = (platform: string): GMAuthAPI => {
      * @param value - 待处理的值。
      */
     setValue: (key, value) => {
+      // 只阻止按页面保存的任务历史，白名单、缓存和挂时长运行状态仍需正常写入。
+      if (key === `${namespace}:tasks` && (historyRevision === null || historyRevision !== getTaskHistoryRevision())) {
+        return;
+      }
       if (key === `${namespace}:whiteList`) {
         GM_setValue('whiteList', {
           ...GM_getValue('whiteList', {}),

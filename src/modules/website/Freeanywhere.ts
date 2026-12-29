@@ -22,6 +22,8 @@ import { normalizeStoredTasks } from './taskModel';
 /** Freeanywhere 对 GFF 扩展安装状态的检测结果。 */
 export type GFFExtensionState = 'installed' | 'missing' | 'unknown';
 
+const giveawayHosts = new Set(['give.gamesforfarm.com', 'freeanywhere.net']);
+
 /** 仅扩展脚本已实现的六类任务可以增加 GFF 标记。 */
 const GFF_TASK_TYPES: Record<string, { social: string; type: string }> = {
   steam_game_sub: {
@@ -87,7 +89,7 @@ class FreeAnyWhere extends Website {
    * @returns 如果域名匹配则返回 true，否则返回 false
    */
   static test(): boolean {
-    const isMatch = ['give.gamesforfarm.com', 'freeanywhere.net'].includes(window.location.host);
+    const isMatch = giveawayHosts.has(window.location.host);
     debug('检查网站匹配', {
       host: window.location.host,
       isMatch
@@ -95,18 +97,7 @@ class FreeAnyWhere extends Website {
     return isMatch;
   }
 
-  /**
-   * 初始化函数，负责检查用户的登录状态和当前 URL 的有效性。
-   *
-   * @remarks
-   * 该函数首先记录初始化状态，然后检查用户是否已登录。如果用户未登录，将重定向到登录页面。
-   * 接着，函数验证当前 URL 是否符合预期格式。如果不符合，将提取 giveaway ID 并重定向到正确的 URL。
-   * 最后，函数检查剩余的密钥数量，并更新初始化状态。
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @returns 如果初始化成功返回 true，否则返回 false。
-   */
+  /** 检查登录状态和活动 ID，无法确定活动时停止本次操作。 */
   async init(): Promise<boolean> {
     try {
       debug('初始化 FreeAnyWhere', {
@@ -130,15 +121,14 @@ class FreeAnyWhere extends Website {
         return false;
       }
 
+      if (!this.#getGiveawayId()) {
+        logStatus.error(__('getFailed', 'GiveawayId'));
+        return false;
+      }
       if (!await this.#checkLeftKey()) {
         debug('检查剩余密钥失败');
         echoLog({}).warning(__('checkLeftKeyFailed'));
       }
-      const giveawayIdSuccess = this.#getGiveawayId();
-      debug('获取抽奖ID结果', {
-        success: giveawayIdSuccess,
-        id: this.giveawayId
-      });
 
       if ($('.task-check-extension').length > 0) {
         debug('扩展任务将通过 GFF 页面流程执行');
@@ -180,9 +170,15 @@ class FreeAnyWhere extends Website {
         text: __('getTasksInfo')
       });
 
+      // 同一页面内可以切换活动。每批重新核对 ID，并在异步分类前固定本批的历史键。
+      if ((this.initialized || action === 'undo') && !this.#getGiveawayId()) {
+        logStatus.error(__('getFailed', 'GiveawayId'));
+        return false;
+      }
+      const { giveawayId } = this;
       if (action === 'undo') {
         debug('获取已保存的任务信息');
-        this.tasks = normalizeStoredTasks(GM_getValue<WebsiteStoredTasksInput>(`fawTasks-${this.giveawayId}`));
+        this.tasks = normalizeStoredTasks(GM_getValue<WebsiteStoredTasksInput>(`fawTasks-${giveawayId}`));
         logStatus.success();
         debug('任务分类结果', {
           tasks: this.tasks
@@ -246,6 +242,11 @@ class FreeAnyWhere extends Website {
         await this.#processTask(task, action);
       }
 
+      // 检测扩展时页面可能已经跳转，不能把新页面的任务写入旧活动。
+      if (giveawayId && !this.#getGiveawayId(giveawayId)) {
+        logStatus.error(__('getFailed', 'GiveawayId'));
+        return false;
+      }
       logStatus.success();
 
       if (action === 'do') {
@@ -264,7 +265,9 @@ class FreeAnyWhere extends Website {
           tasks: this.tasks,
           tasksForUndo
         });
-        this.saveUndoHistory(`fawTasks-${this.giveawayId}`, tasksForUndo);
+        if (giveawayId) {
+          this.saveUndoHistory(`fawTasks-${giveawayId}`, tasksForUndo);
+        }
       } else {
         debug('任务分类结果', {
           verifyTasks: this.verifyTasks
@@ -491,13 +494,22 @@ class FreeAnyWhere extends Website {
       debug('开始验证任务列表', {
         tasks: this.verifyTasks
       });
+      // 验证列表可能来自上一次操作。切换活动后停止发送新请求，并等待已有请求结束。
+      const { giveawayId } = this;
       const pro = [];
       for (const task of this.verifyTasks) {
+        if (giveawayId && !this.#getGiveawayId(giveawayId)) {
+          break;
+        }
         pro.push(this.#verify(task));
         await delay(1000);
       }
 
       const result = await Promise.allSettled(pro);
+      if (giveawayId && (this.giveawayId !== giveawayId || !this.#getGiveawayId(giveawayId))) {
+        echoLog({}).error(__('getFailed', 'GiveawayId'));
+        return false;
+      }
       debug('任务验证结果', {
         result
       });
@@ -657,6 +669,10 @@ class FreeAnyWhere extends Website {
       const logStatus = echoLog({
         text: __('gettingKey')
       });
+      if (!this.#getGiveawayId()) {
+        logStatus.error(__('getFailed', 'GiveawayId'));
+        return false;
+      }
       const {
         result, statusText, status, data
       } = await httpRequest({
@@ -951,43 +967,43 @@ class FreeAnyWhere extends Website {
     }
   }
 
-  /**
-   * 获取抽奖ID的方法
-   *
-   * @remarks
-   * 该方法尝试从当前窗口的URL中提取抽奖ID。
-   * 使用正则表达式匹配URL中的抽奖ID部分。
-   * 如果成功匹配到抽奖ID，则将其赋值给实例属性 `giveawayId` 并返回 true。
-   * 如果未能匹配到抽奖ID，则记录错误信息并返回 false。
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @returns 如果成功获取抽奖ID，则返回 true；否则返回 false。
-   */
-  #getGiveawayId(): boolean {
-    try {
-      debug('开始获取抽奖ID');
-      const giveawayId = $('link[rel="canonical"]').attr('href')
-        ?.match(/n=([\d]+)/)?.[1];
-
-      if (giveawayId) {
-        this.giveawayId = giveawayId;
-        debug('获取抽奖ID成功', {
-          giveawayId
-        });
-        return true;
+  /** 从规范链接或当前地址同步活动编号。传入原编号时，切换活动也会返回失败。 */
+  #getGiveawayId(expectedId?: string): boolean {
+    const canonical = $('link[rel="canonical"]').attr('href');
+    const ids = new Set<string>();
+    for (const link of [canonical, window.location.href]) {
+      if (!link) {
+        continue;
       }
-
-      debug('获取抽奖ID失败');
-      echoLog({}).error(__('getFailed', 'GiveawayId'));
-      return false;
-    } catch (error) {
-      debug('获取抽奖ID出错', {
-        error
-      });
-      throwError(error as Error, 'FreeAnyWhere.getGiveawayId');
+      try {
+        const url = new URL(link, window.location.href);
+        if (!giveawayHosts.has(url.hostname)) {
+          continue;
+        }
+        const legacyId = url.hash.match(/^#\/giveaway\/(\d+)\/?$/)?.[1];
+        for (const id of [...url.searchParams.getAll('n'), legacyId]) {
+          if (id && /^\d+$/.test(id)) {
+            ids.add(id);
+          }
+        }
+      } catch (error) {
+        debug('活动链接解析失败', {
+          error
+        });
+      }
+    }
+    // 规范链接和地址栏冲突时，不能确定页面上的任务属于哪一个活动。
+    const id = ids.size === 1 ? [...ids][0] : '';
+    if (this.giveawayId !== id) {
+      this.tasks = [];
+      this.verifyTasks = [];
+      this.giveawayId = id;
+    }
+    if (!id) {
+      this.initialized = false;
       return false;
     }
+    return expectedId === undefined || id === expectedId;
   }
 }
 

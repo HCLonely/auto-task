@@ -72,6 +72,7 @@ import type { GlobalOptions } from './globalOptions.types';
  * @property {string} other.language - 语言设置。
  * @property {boolean} other.checkLogin - 是否检查登录状态。
  * @property {boolean} other.checkLeftKey - 是否检查左键。
+ * @property {boolean} other.recordTaskHistory - 是否保存活动和社交平台的任务历史。
  * @property {boolean} other.defaultShowButton - 默认是否显示按钮。
  * @property {boolean} other.defaultShowLog - 默认是否显示日志。
  * @property {boolean} other.debug - 是否启用调试模式。
@@ -182,6 +183,7 @@ const defaultGlobalOptions: GlobalOptions = {
     language: 'zh',
     checkLogin: true,
     checkLeftKey: true,
+    recordTaskHistory: true,
     defaultShowButton: true,
     defaultShowLog: true,
     debug: false,
@@ -195,7 +197,7 @@ const defaultGlobalOptions: GlobalOptions = {
  *
  * @returns {Partial<GlobalOptions>} 用户定义的全局选项，可能只包含部分配置
  */
-const userDefinedGlobalOptions = GM_getValue<Partial<GlobalOptions>>('globalOptions') || {};
+const userDefinedGlobalOptions = typeof GM_getValue === 'function' ? (GM_getValue<Partial<GlobalOptions>>('globalOptions') || {}) : {};
 
 /**
  * 深度合并两个对象，返回一个新的对象

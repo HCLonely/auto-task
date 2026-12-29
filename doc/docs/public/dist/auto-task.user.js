@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name               auto-task
 // @namespace          auto-task
-// @version            6.0.0
+// @version            6.0.1
 // @description        自动完成 Freeanywhere，Giveawaysu，GiveeClub，Givekey，Gleam，Indiedb，keyhub，OpiumPulses，Opquests，SweepWidget 等网站的任务。
 // @description:en     Automatically complete the tasks of FreeAnyWhere, GiveawaySu, GiveeClub, Givekey, Gleam, Indiedb, keyhub, OpiumPulses, Opquests, SweepWidget websites.
 // @author             HCLonely
@@ -115,12 +115,12 @@
 // @connect            *
 
 // @require            https://testingcf.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js
-// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.css
+// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.css
 // @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.6/dist/inspect.min.js
 // @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.4.0/dist/browser.min.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.i18n.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.modules.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.0/dist/auto-task.website.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.i18n.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.modules.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.website.js
 
 // @noframes
 // ==/UserScript==
@@ -596,25 +596,14 @@ if (missingDependencies.length > 0) {
       return false;
     }
   };
-  const getUpdateLink = updateSource => {
-    debug.debug('获取更新链接', {
-      updateSource: updateSource
-    });
-    const source = updateSource.toLowerCase();
-    const link = UPDATE_LINKS[source] || UPDATE_LINKS.github;
-    debug.debug('选择的更新链接', {
-      source: source,
-      link: link
-    });
-    return link;
-  };
   const showUpdateInfo = (packageData, currentVersion, updateLink) => {
     debug.debug('准备显示更新信息', {
       currentVersion: currentVersion,
       newVersion: packageData.version
     });
     if (hasNewVersion(currentVersion, packageData.version)) {
-      const scriptUrl = `${updateLink}dist/${GM_info.script.name}.user.js`;
+      const fileName = typeof AUTO_TASK_ALL_FILENAME === 'string' ? AUTO_TASK_ALL_FILENAME : `${GM_info.script.name}.user.js`;
+      const scriptUrl = `${updateLink}dist/${fileName}`;
       debug.debug('发现新版本，显示更新通知', {
         scriptUrl: scriptUrl
       });
@@ -636,39 +625,24 @@ if (missingDependencies.length > 0) {
     try {
       debug.debug('开始检查更新流程');
       const currentVersion = GM_info.script.version;
-      const updateSource = globalOptions.globalOptions.other.autoUpdateSource;
+      const updateSource = globalOptions.globalOptions.other.autoUpdateSource.toLowerCase();
       debug.debug('当前配置', {
         currentVersion: currentVersion,
         updateSource: updateSource
       });
-      let packageData = false;
-      if ([ 'github', 'jsdelivr', 'standby' ].includes(updateSource.toLowerCase())) {
-        debug.debug('使用指定的更新源', {
-          updateSource: updateSource
-        });
-        const updateLink = getUpdateLink(updateSource);
-        packageData = await checkUpdate(updateLink, false);
-      } else {
-        debug.debug('按优先级尝试不同的更新源');
-        for (const source of [ 'github', 'jsdelivr', 'standby' ]) {
-          debug.debug('尝试更新源', {
-            source: source
-          });
-          packageData = await checkUpdate(UPDATE_LINKS[source], true);
-          if (packageData) {
-            debug.debug('成功获取更新信息', {
-              source: source
-            });
-            break;
-          }
+      const auto = !Object.hasOwn(UPDATE_LINKS, updateSource);
+      const links = auto ? Object.values(UPDATE_LINKS) : [ UPDATE_LINKS[updateSource] ];
+      for (const updateLink of links) {
+        const packageData = await checkUpdate(updateLink, auto);
+        if (packageData) {
+          showUpdateInfo(packageData, currentVersion, updateLink);
+          return;
         }
       }
-      if (!packageData) {
+      if (auto) {
         debug.debug('所有更新源检查失败');
         echoLog.default({}).error(__.default('checkUpdateFailed'));
-        return;
       }
-      showUpdateInfo(packageData, currentVersion, getUpdateLink(updateSource));
     } catch (error) {
       debug.debug('更新检查过程发生错误', {
         error: error
@@ -727,10 +701,29 @@ if (missingDependencies.length > 0) {
     });
     if (website.buttons && $autoTaskButtons.children().length === 0) {
       $autoTaskButtons.addClass(`${website.name}-buttons`);
+      const {taskBatch: taskBatch} = website;
+      const taskActions = new Set([ 'doTask', 'undoTask', 'doFreeTask', 'doPointTask', 'verifyTask', 'getKey' ]);
+      if (taskBatch) {
+        taskBatch.onChange = running => {
+          $autoTaskButtons.find('[data-task-action]').attr('aria-disabled', String(running));
+        };
+      }
       for (const button of website.buttons) {
         if (website[button]) {
           const btnElement = $(`<p><a class="auto-task-website-btn ${website.name}-button" href="javascript:void(0);" target="_self">${__.default(button)}</a></p>`);
-          btnElement.find('a.auto-task-website-btn').on('click', () => {
+          const $button = btnElement.find('a.auto-task-website-btn');
+          if (taskActions.has(button)) {
+            $button.attr('data-task-action', button);
+          }
+          $button.on('click', event => {
+            event.preventDefault();
+            if ($button.attr('aria-disabled') === 'true') {
+              return;
+            }
+            if (taskBatch && (button === 'verifyTask' || button === 'getKey')) {
+              void taskBatch.run(() => website[button]());
+              return;
+            }
             website[button]();
           });
           $autoTaskButtons.append(btnElement);

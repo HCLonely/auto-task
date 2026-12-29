@@ -217,6 +217,7 @@ const data = {
   globalOptions: '全局设置',
   checkLogin: '登录检测</br>需要登录的网站自动登录，部分网站支持',
   checkLeftKey: '剩余Key检测</br>赠Key活动结束提示是否关闭，部分网站支持',
+  recordTaskHistory: '记录任务历史<br>关闭后保留已有记录，新任务无法通过历史记录撤销。',
   twitterVerifyId: '通过尝试关注该账号验证Twitter凭证</br>默认为Twitter官方帐号 783214</br>不想关注官方账号可以改为自己的帐号',
   youtubeVerifyChannel: '通过尝试订阅该频道验证YouTube凭证</br>默认为YouTube官方频道 UCrXUsMBcfTVqwAS7DKg9C0Q</br>不想关注官方频道可以改为自己的频道',
   autoUpdateSource: '更新源</br>github: 需代理，实时更新</br>jsdelivr: 可不用代理，更新有延迟</br>standby: 备用</br>auto: 依次使用github, jsdelivr, standby源进行尝试更新',

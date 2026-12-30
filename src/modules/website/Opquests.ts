@@ -118,11 +118,11 @@ class Opquests extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('开始初始化');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if ($('a[href*="/auth/redirect"]').length > 0) {
         debug('需要登录');
         window.open('/auth/redirect', '_self');
@@ -131,6 +131,7 @@ class Opquests extends Website {
       }
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       this.initialized = true;
@@ -138,6 +139,7 @@ class Opquests extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -170,6 +172,7 @@ class Opquests extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo'): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始分类任务', {
         action
@@ -183,7 +186,7 @@ class Opquests extends Website {
       }
 
       this.tasks = [];
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('getTasksInfo')
       });
       const tasks = $('.w-full:contains("Validate") .items-center');
@@ -311,6 +314,7 @@ class Opquests extends Website {
       }
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('任务分类失败', {
         error
       });
@@ -378,11 +382,11 @@ class Opquests extends Website {
    * @returns 如果确认成功，则返回 true；否则返回 false。
    */
   async #confirm(): Promise<boolean> {
+    const logStatus = echoLog({
+      html: `<li>${__('confirmingTask')}<font></font></li>`
+    });
     try {
       debug('开始确认任务');
-      const logStatus = echoLog({
-        html: `<li>${__('confirmingTask')}<font></font></li>`
-      });
 
       debug('发送确认请求');
       const {
@@ -420,6 +424,7 @@ class Opquests extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('确认任务失败', {
         error
       });
@@ -443,6 +448,7 @@ class Opquests extends Website {
    * @returns 如果成功获取密钥，则返回 true；否则返回 false。
    */
   async getKey(isButton?: boolean): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       if ($('[name="task_id"]').length > 0) {
         debug('有任务未完成，不获取密钥');
@@ -453,7 +459,7 @@ class Opquests extends Website {
       debug('开始获取密钥', {
         isButton
       });
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('gettingKey')
       });
 
@@ -512,6 +518,7 @@ class Opquests extends Website {
       echoLog({}).success(key);
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('获取密钥失败', {
         error
       });
@@ -545,7 +552,6 @@ class Opquests extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({}).error(__('getFailed', 'GiveawayId'));
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {

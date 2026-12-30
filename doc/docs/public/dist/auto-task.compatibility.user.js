@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name               auto-task.compatibility
 // @namespace          auto-task.compatibility
-// @version            6.0.1
+// @version            6.0.2
 // @description        自动完成 Freeanywhere，Giveawaysu，GiveeClub，Givekey，Gleam，Indiedb，keyhub，OpiumPulses，Opquests，SweepWidget 等网站的任务。
 // @description:en     Automatically complete the tasks of FreeAnyWhere, GiveawaySu, GiveeClub, Givekey, Gleam, Indiedb, keyhub, OpiumPulses, Opquests, SweepWidget websites.
 // @author             HCLonely
@@ -115,12 +115,12 @@
 // @connect            *
 
 // @require            https://testingcf.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js
-// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.css
+// @resource           autoTaskStyle https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.2/dist/auto-task.css
 // @require            https://testingcf.jsdelivr.net/npm/node-inspect-extracted@3.3.6/dist/inspect.min.js
 // @require            https://testingcf.jsdelivr.net/npm/browser-tool@1.4.0/dist/browser.min.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.i18n.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.modules.js
-// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.1/dist/auto-task.website.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.2/dist/auto-task.i18n.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.2/dist/auto-task.modules.js
+// @require            https://testingcf.jsdelivr.net/gh/HCLonely/auto-task@v6.0.2/dist/auto-task.website.js
 
 // @noframes
 // ==/UserScript==
@@ -344,9 +344,7 @@ if (missingDependencies.length > 0) {
     }
   }
   const parseHeaders = headerString => {
-    debug.debug('开始解析HTTP头', {
-      headerString: headerString
-    });
+    debug.debug('开始解析HTTP头');
     const headers = {};
     if (!headerString) {
       debug.debug('HTTP头为空，返回空对象');
@@ -367,9 +365,7 @@ if (missingDependencies.length > 0) {
     if (headers['set-cookie'] && !Array.isArray(headers['set-cookie'])) {
       headers['set-cookie'] = [ headers['set-cookie'] ];
     }
-    debug.debug('HTTP头解析完成', {
-      headers: headers
-    });
+    debug.debug('HTTP头解析完成');
     return headers;
   };
   const processResponse = (data, options) => {
@@ -380,9 +376,7 @@ if (missingDependencies.length > 0) {
     data.responseHeadersText = data.responseHeaders;
     data.responseHeaders = headers;
     data.finalUrl = headers.location || data.finalUrl;
-    debug.debug('响应头处理完成', {
-      finalUrl: data.finalUrl
-    });
+    debug.debug('响应头处理完成');
     if (options.responseType === 'json' && data?.response && typeof data.response !== 'object') {
       debug.debug('尝试解析JSON响应');
       try {
@@ -395,7 +389,6 @@ if (missingDependencies.length > 0) {
   };
   const httpRequest = async (options, times = 0) => {
     debug.debug('开始HTTP请求', {
-      url: options.url,
       method: options.method,
       retryTimes: times
     });
@@ -403,14 +396,13 @@ if (missingDependencies.length > 0) {
       console.trace('%cAuto-Task[Trace]:', 'color:blue');
     }
     try {
+      let timer;
+      let missingCallback = false;
       const result = await new Promise(resolve => {
         const requestObj = {
           fetch: true,
           timeout: 3e4,
           ontimeout: data => {
-            debug.debug('请求超时', {
-              url: options.url
-            });
             resolve({
               result: 'Error',
               statusText: 'Timeout',
@@ -420,9 +412,6 @@ if (missingDependencies.length > 0) {
             });
           },
           onabort: () => {
-            debug.debug('请求被中止', {
-              url: options.url
-            });
             resolve({
               result: 'Error',
               statusText: 'Aborted',
@@ -432,10 +421,6 @@ if (missingDependencies.length > 0) {
             });
           },
           onerror: data => {
-            debug.debug('请求发生错误', {
-              url: options.url,
-              error: data
-            });
             resolve({
               result: 'Error',
               statusText: 'Error',
@@ -445,11 +430,6 @@ if (missingDependencies.length > 0) {
             });
           },
           onload: data => {
-            debug.debug('请求加载完成', {
-              url: options.url,
-              status: data.status
-            });
-            processResponse(data, options);
             resolve({
               result: 'Success',
               statusText: 'Load',
@@ -461,15 +441,35 @@ if (missingDependencies.length > 0) {
           ...options,
           responseType: options.dataType || options.responseType
         };
-        debug.debug('发送请求', {
-          requestObj: requestObj
-        });
-        GM_xmlhttpRequest(requestObj);
+        const request = GM_xmlhttpRequest(requestObj);
+        if (requestObj.timeout && requestObj.timeout > 0) {
+          timer = setTimeout(() => {
+            missingCallback = true;
+            resolve({
+              result: 'Error',
+              statusText: 'Timeout',
+              status: 601,
+              options: options
+            });
+            try {
+              request?.abort?.();
+            } catch {
+              debug.debug('超时请求无法中止');
+            }
+          }, requestObj.timeout + 1e3);
+        }
+      }).finally(() => {
+        clearTimeout(timer);
       });
-      if (window.DEBUG) {
-        console.log('%cAuto-Task[httpRequest]:', 'color:blue', result);
+      if (result.status === 600) {
+        processResponse(result.data, options);
       }
-      if (result.status !== 600 && times < 2) {
+      debug.debug('收到HTTP请求结果', {
+        status: result.status,
+        statusText: result.statusText,
+        httpStatus: result.data?.status
+      });
+      if (result.status !== 600 && !missingCallback && times < 2) {
         debug.debug('请求失败，准备重试', {
           status: result.status,
           retryTimes: times + 1
@@ -482,13 +482,7 @@ if (missingDependencies.length > 0) {
       });
       return result;
     } catch (error) {
-      debug.debug('请求发生JavaScript错误', {
-        error: error
-      });
-      console.log('%cAuto-Task[httpRequest]:', 'color:red', JSON.stringify({
-        errorMsg: error,
-        options: options
-      }));
+      debug.debug('请求发生JavaScript错误');
       throwError(error, 'httpRequest');
       return {
         result: 'JsError',
@@ -596,6 +590,13 @@ if (missingDependencies.length > 0) {
       return false;
     }
   };
+  const echoUpdateLog = html => {
+    const {font: font} = echoLog.default({
+      html: html,
+      showStatus: false
+    });
+    font?.siblings('.log-status-icon[data-status="loading"]').remove();
+  };
   const showUpdateInfo = (packageData, currentVersion, updateLink) => {
     debug.debug('准备显示更新信息', {
       currentVersion: currentVersion,
@@ -607,16 +608,12 @@ if (missingDependencies.length > 0) {
       debug.debug('发现新版本，显示更新通知', {
         scriptUrl: scriptUrl
       });
-      echoLog.default({
-        html: `<li><font>${__.default('newVersionNotice', packageData.version, scriptUrl)}</font></li>`
-      });
+      echoUpdateLog(`<li><font>${__.default('newVersionNotice', packageData.version, scriptUrl)}</font></li>`);
       const changeList = packageData.change?.map(change => `<li>${change}</li>`).join('') || '';
       debug.debug('显示更新日志', {
         changeListLength: packageData.change?.length
       });
-      echoLog.default({
-        html: `<li>${__.default('updateText', packageData.version)}</li><ol class="update-text">${changeList}<li>${__.default('updateHistory')}</li></ol>`
-      });
+      echoUpdateLog(`<li>${__.default('updateText', packageData.version)}</li><ol class="update-text">${changeList}<li>${__.default('updateHistory')}</li></ol>`);
     } else {
       debug.debug('当前已是最新版本');
     }

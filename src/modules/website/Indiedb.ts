@@ -148,6 +148,7 @@ class Indiedb {
    * @returns 如果成功加入抽奖，则返回 true；否则返回 false。
    */
   async #join(): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始加入抽奖');
       if ($('a.buttonenter:contains(Register to join)').length > 0) {
@@ -173,7 +174,7 @@ class Indiedb {
         return false;
       }
 
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: `${__('joiningGiveaway')}`
       });
       debug('发送加入请求');
@@ -232,6 +233,7 @@ class Indiedb {
       logStatus.success(`Success${data.response?.text ? (`:${data.response?.text}`) : ''}`);
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('加入抽奖失败', {
         error
       });
@@ -443,7 +445,7 @@ class Indiedb {
            * @param response - 请求响应数据。
            */
           success(response) {
-            if (response.success) {
+            if (response?.success) {
               debug('任务完成', {
                 response
               });
@@ -455,13 +457,14 @@ class Indiedb {
               debug('任务失败', {
                 response
               });
-              status.error(`Error:${response.text}`);
+              status.error(response?.text ? `Error:${response.text}` : __('logError'));
             }
             resolve(true);
           }
         });
       });
     } catch (error) {
+      status.error();
       debug('处理社交媒体任务失败', {
         error
       });
@@ -531,7 +534,7 @@ class Indiedb {
            * @param response - 请求响应数据。
            */
           success(response) {
-            if (response.success) {
+            if (response?.success) {
               debug('任务完成', {
                 response
               });
@@ -543,13 +546,14 @@ class Indiedb {
               debug('任务失败', {
                 response
               });
-              status.error(`Error:${response.text}`);
+              status.error(response?.text ? `Error:${response.text}` : __('logError'));
             }
             resolve(true);
           }
         });
       });
     } catch (error) {
+      status.error();
       debug('处理邮件订阅任务失败', {
         error
       });
@@ -637,7 +641,7 @@ class Indiedb {
            * @param response - 请求响应数据。
            */
           success(response) {
-            if (response.success) {
+            if (response?.success) {
               debug('任务完成', {
                 response
               });
@@ -649,13 +653,14 @@ class Indiedb {
               debug('任务失败', {
                 response
               });
-              status.error(`Error:${response.text}`);
+              status.error(response?.text ? `Error:${response.text}` : __('logError'));
             }
             resolve(true);
           }
         });
       });
     } catch (error) {
+      status.error();
       debug('处理关注任务失败', {
         error
       });
@@ -733,7 +738,7 @@ class Indiedb {
            * @param response - 请求响应数据。
            */
           success(response) {
-            if (response.success) {
+            if (response?.success) {
               debug('任务完成', {
                 response
               });
@@ -745,13 +750,14 @@ class Indiedb {
               debug('任务失败', {
                 response
               });
-              status.error(`Error:${response.text}`);
+              status.error(response?.text ? `Error:${response.text}` : __('logError'));
             }
             resolve(true);
           }
         });
       });
     } catch (error) {
+      status.error();
       debug('处理默认任务失败', {
         error
       });

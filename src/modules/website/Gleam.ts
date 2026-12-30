@@ -8,14 +8,13 @@
  */
 
 import type { WebsiteStoredTasksInput, WebsiteTask, vlootData } from './types';
-import type { logStatus } from '../../scripts/echoLog.types';
 import { showDialog } from '../../scripts/ui/dialog';
 import Website from './Website';
 import throwError from '../../scripts/tools/throwError';
 import echoLog from '../../scripts/echoLog';
 import __ from '../../scripts/tools/i18n';
 import httpRequest from '../../scripts/tools/httpRequest';
-import { delay, getUuid } from '../../scripts/tools/tools';
+import { delay, getUuid, waitForPage } from '../../scripts/tools/tools';
 import { globalOptions } from '../../scripts/globalOptions';
 import { debug } from '../../scripts/tools/debug';
 import { normalizeStoredTasks, uniqueWebsiteTasks } from './taskModel';
@@ -283,13 +282,14 @@ class Gleam extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 Gleam');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       this.initialized = true;
@@ -297,6 +297,7 @@ class Gleam extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -330,12 +331,12 @@ class Gleam extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
       if (action === 'undo') {
         debug('恢复已保存的任务信息');
@@ -567,6 +568,7 @@ class Gleam extends Website {
       this.saveUndoHistory(`gleamTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -613,46 +615,6 @@ class Gleam extends Website {
   }
 
   /**
-   * 检查人机验证的私有异步方法
-   *
-   * @remarks
-   * 该方法检查页面中是否存在人机验证。
-   * 如果检测到验证元素（campaign-key属性），则：
-   * 1. 等待3秒
-   * 2. 显示重试提示
-   * 3. 递归调用自身直到验证消失
-   * 验证通过后记录成功状态。
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @returns 如果检测到人机验证，则返回 true；否则返回 false。
-   */
-  async #checkCampaign(): Promise<boolean> {
-    try {
-      debug('检测人机验证');
-      let logStatus: logStatus | undefined;
-      if ($('[campaign-key="campaign.key"]').length > 0) {
-        logStatus = echoLog({
-          text: __('campaign')
-        });
-        debug('检测到人机验证');
-        await delay(3000);
-        logStatus.warning(__('retry'));
-        await this.#checkCampaign();
-        return true;
-      }
-      logStatus?.success();
-      return false;
-    } catch (error) {
-      debug('检测人机验证失败', {
-        error
-      });
-      throwError(error as Error, 'Gleam.checkCampaign');
-      return false;
-    }
-  }
-
-  /**
    * 验证任务的异步方法
    *
    * @remarks
@@ -673,18 +635,27 @@ class Gleam extends Website {
    * @returns 如果所有任务成功验证，则返回 true；如果发生错误，则返回 false。
    */
   async verifyTask(): Promise<any> {
+    const logStatus = echoLog({
+      text: __('verifyingTask')
+    });
     try {
       debug('开始验证任务');
-      const logStatus = echoLog({
-        text: __('verifyingTask')
-      });
 
       const tasks = $('.entry-content .entry-method');
       unsafeWindow._OxA = '_OxA';
 
       for (const task of tasks) {
-        // 人机验证结束后保留当前循环位置，继续处理本次任务。
-        await this.#checkCampaign();
+        // 手动验证期间只提示一次，等待上限与待执行记录的有效期一致。
+        if ($('[campaign-key="campaign.key"]').length > 0) {
+          echoLog({}).warning(__('campaign'));
+          const verified = await waitForPage(() => {
+            return $('[campaign-key="campaign.key"]').length === 0;
+          }, REQUEST_TTL, 3000);
+          if (!verified) {
+            logStatus.error(__('moduleReason_GFF_TIMEOUT'));
+            return false;
+          }
+        }
 
         const $task = $(task);
         if ($task.find('i.fa-check').length > 0) {
@@ -745,23 +716,28 @@ class Gleam extends Website {
           await delay(1000);
         }
 
-        await this.#checkSync();
+        if (!await this.#checkSync()) {
+          logStatus.error(__('moduleReason_GFF_TIMEOUT'));
+          return false;
+        }
         const continueBtn = $task.find('.expandable').find('span:contains(Continue),button:contains(Continue),a:contains(Continue)');
         for (const button of continueBtn) {
           debug('点击继续按钮');
           button.click();
           await delay(500);
-          await this.#checkSync();
+          if (!await this.#checkSync()) {
+            logStatus.error(__('moduleReason_GFF_TIMEOUT'));
+            return false;
+          }
         }
       }
 
       debug('任务验证完成');
       logStatus.success();
-      echoLog({
-        text: __('verifiedGleamTasks')
-      });
+      echoLog({}).warning(__('verifiedGleamTasks'));
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务验证失败', {
         error
       });
@@ -770,37 +746,11 @@ class Gleam extends Website {
     }
   }
 
-  /**
-   * 检查同步状态的私有异步方法
-   *
-   * @remarks
-   * 该方法使用定时器检查页面中是否存在同步图标。
-   * 如果同步图标不存在，则清除定时器并解析 Promise 为 true。
-   * 如果在过程中发生错误，则记录错误信息并返回 false。
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @returns 如果同步完成，则返回 true；如果发生错误，则返回 false。
-   */
-  async #checkSync(): Promise<boolean> {
-    try {
-      debug('开始检查同步状态');
-      return await new Promise((resolve) => {
-        const checker = setInterval(() => {
-          if ($('.entry-content .entry-method i.fa-sync').length === 0) {
-            debug('同步完成');
-            clearInterval(checker);
-            resolve(true);
-          }
-        }, 500);
-      });
-    } catch (error) {
-      debug('检查同步状态失败', {
-        error
-      });
-      throwError(error as Error, 'Gleam.checkSync');
-      return false;
-    }
+  /** 页面长时间停留在同步中时停止本批验证，避免继续点击后续任务。 */
+  #checkSync(): Promise<boolean> {
+    return waitForPage(() => {
+      return $('.entry-content .entry-method i.fa-sync').length === 0;
+    });
   }
 
   /**
@@ -819,12 +769,14 @@ class Gleam extends Website {
    */
   async #doGleamTask(link: string): Promise<boolean> {
     let pendingKey: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onLeave: (() => void) | undefined;
+    const logStatus = echoLog({
+      text: __('doingGleamTask')
+    });
     try {
       debug('执行 Gleam 任务', {
         link
-      });
-      const logStatus = echoLog({
-        text: __('doingGleamTask')
       });
       if (!this.#pendingCleanupRegistered) {
         window.addEventListener('pagehide', () => {
@@ -836,35 +788,52 @@ class Gleam extends Website {
       const redirectedUrl = await resolveGleamTaskLink(link);
       // 父页面离开后，尚未完成的解析请求不得重新登记记录或打开页面。
       if (this.#parentLeaving) {
+        logStatus.warning(__('moduleSkipped'));
         return false;
       }
       // 登记前顺便清理残留过期记录；保存必须早于打开新页面。
       findPendingGleamTasks(window.location.pathname);
       const pending = createPendingGleamTask(link, getUuid(), redirectedUrl);
       pendingKey = pending.key;
-      return await new Promise((resolve) => {
-        GM_openInTab(link,
-          {
-            active: true,
-            insert: true,
-            setParent: true
-          })
-          .onclose = () => {
-            clearPendingGleamTasks([pending.key]);
-            debug('任务完成');
-            logStatus.success();
-            resolve(true);
-          };
+      // 记录到期或父页退出后停止等待。迟到的关闭回调不能把超时改写为成功。
+      const closed = await new Promise<boolean>((resolve) => {
+        const tab = GM_openInTab(link, {
+          active: true,
+          insert: true,
+          setParent: true
+        });
+        tab.onclose = () => {
+          resolve(true);
+        };
+        onLeave = () => {
+          resolve(false);
+        };
+        window.addEventListener('pagehide', onLeave);
+        timer = setTimeout(onLeave, REQUEST_TTL);
       });
-    } catch (error) {
-      if (pendingKey) {
-        clearPendingGleamTasks([pendingKey]);
+      if (closed) {
+        logStatus.success();
+      } else if (this.#parentLeaving) {
+        logStatus.warning(__('moduleSkipped'));
+      } else {
+        logStatus.error(__('moduleReason_GFF_TIMEOUT'));
       }
+      return closed;
+    } catch (error) {
+      logStatus.error();
       debug('执行 Gleam 任务失败', {
         error
       });
       throwError(error as Error, 'Gleam.doGleamTask');
       return false;
+    } finally {
+      clearTimeout(timer);
+      if (onLeave) {
+        window.removeEventListener('pagehide', onLeave);
+      }
+      if (pendingKey) {
+        clearPendingGleamTasks([pendingKey]);
+      }
     }
   }
 
@@ -892,9 +861,6 @@ class Gleam extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({
-        text: __('getFailed', 'GiveawayId')
-      });
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {
@@ -925,12 +891,12 @@ class Gleam extends Website {
    * @returns 如果成功获取链接，则返回链接字符串；如果失败，则返回 false。
    */
   async #getGleamLink(title: string): Promise<string | false> {
+    const logStatus = echoLog({
+      text: __('gettingGleamLink')
+    });
     try {
       debug('获取 Gleam 链接', {
         title
-      });
-      const logStatus = echoLog({
-        text: __('gettingGleamLink')
       });
       const {
         result, statusText, status, data
@@ -971,6 +937,7 @@ class Gleam extends Website {
       logStatus.error(`${result}:${statusText}(${status})`);
       return false;
     } catch (error) {
+      logStatus.error();
       debug('获取 Gleam 链接失败', {
         error
       });

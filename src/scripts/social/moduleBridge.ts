@@ -415,6 +415,11 @@ export const bindModuleStatus = (client: { /** 注册状态事件监听器。 @p
    */
   const listener = (event: SocialStatusEvent & { source?: string }): void => {
     debug(`${platform}: ${event.operation}`, event);
+    const visible = !event.parentOperationId || (taskOperations.test(event.operation) && (platform !== 'Steam' || event.source === 'steam'));
+    // 迟到的进度不能重新创建已结束的日志。隐藏子操作的进度仍需用于提取失败原因。
+    if (visible && event.phase === 'progress' && !logs.has(event.operationId)) {
+      return;
+    }
     if (event.parentOperationId) {
       parents.set(event.operationId, event.parentOperationId);
     }
@@ -469,7 +474,7 @@ export const bindModuleStatus = (client: { /** 注册状态事件监听器。 @p
         id = parents.get(id);
       }
     }
-    if (event.parentOperationId && !(taskOperations.test(event.operation) && (platform !== 'Steam' || event.source === 'steam'))) {
+    if (!visible) {
       if (terminal) {
         parents.delete(event.operationId);
         reasons.delete(event.operationId);
@@ -521,6 +526,10 @@ export const bindModuleStatus = (client: { /** 注册状态事件监听器。 @p
   window.addEventListener('pagehide', onPageHide);
   return () => {
     unsubscribe();
+    // 释放客户端前先移除监听，此后未完成的日志无法再收到终态事件。
+    for (const log of logs.values()) {
+      log.warning(__('moduleReason_DISPOSED'));
+    }
     logs.clear();
     parents.clear();
     steamTasks.clear();

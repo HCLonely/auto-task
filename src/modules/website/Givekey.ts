@@ -12,7 +12,7 @@ import { showDialog } from '../../scripts/ui/dialog';
 import Website from './Website';
 import echoLog from '../../scripts/echoLog';
 import __ from '../../scripts/tools/i18n';
-import { delay, getRedirectLink, unique } from '../../scripts/tools/tools';
+import { delay, getRedirectLink, unique, waitForPage } from '../../scripts/tools/tools';
 import throwError from '../../scripts/tools/throwError';
 import { globalOptions } from '../../scripts/globalOptions';
 import { debug } from '../../scripts/tools/debug';
@@ -65,8 +65,7 @@ class Givekey extends Website {
    * 页面加载后的异步方法
    *
    * @remarks
-   * 该方法首先等待导航栏元素的出现，使用定时器检查元素是否存在。
-   * 一旦找到元素，清除定时器并继续执行后续操作。
+   * 最多等待一分钟让导航栏加载，超时则跳过剩余密钥检查。
    * 然后检查剩余密钥的状态，如果检查失败，则记录相应的警告信息。
    *
    * @returns 无返回值。
@@ -74,15 +73,13 @@ class Givekey extends Website {
   async after(): Promise<void> {
     try {
       debug('开始执行后续操作');
-      await new Promise((resolve) => {
-        const checker = setInterval(() => {
-          if ($('#navbarDropdown').length > 0) {
-            debug('导航栏元素已加载');
-            clearInterval(checker);
-            resolve(true);
-          }
-        }, 500);
+      const ready = await waitForPage(() => {
+        return $('#navbarDropdown').length > 0;
       });
+      if (!ready) {
+        debug('等待导航栏超时，跳过剩余密钥检查');
+        return;
+      }
       if (!await this.#checkLeftKey()) {
         debug('检查剩余密钥失败');
         echoLog({}).warning(__('checkLeftKeyFailed'));
@@ -110,11 +107,11 @@ class Givekey extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 Givekey');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if ($('a[href*="/auth/steam"]').length > 0) {
         debug('未登录，重定向到 Steam 登录页面');
         window.open('/auth/steam', '_self');
@@ -123,6 +120,7 @@ class Givekey extends Website {
       }
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       const userId = $('meta[name="user-id"]').attr('content');
@@ -139,6 +137,7 @@ class Givekey extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -167,12 +166,12 @@ class Givekey extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false
    */
   async classifyTask(action: 'do' | 'undo' | 'verify'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
 
       if (action === 'undo') {
@@ -266,6 +265,7 @@ class Givekey extends Website {
 
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -345,12 +345,12 @@ class Givekey extends Website {
    * @returns 如果任务验证成功，则返回 true；否则返回 false。
    */
   async #verify(task: string): Promise<boolean> {
+    const logStatus = echoLog({
+      html: `<li>${__('verifyingTask')}${task}<font></font></li>`
+    });
     try {
       debug('验证任务', {
         taskId: task
-      });
-      const logStatus = echoLog({
-        html: `<li>${__('verifyingTask')}${task}<font></font></li>`
       });
       const csrfToken = $('meta[name="csrf-token"]').attr('content');
 
@@ -364,6 +364,7 @@ class Givekey extends Website {
       const response = await $.ajax({
         url: 'https://givekey.ru/giveaway/task',
         method: 'POST',
+        timeout: 60000,
         data: `id=${task}&user_id=${this.userId}`,
         dataType: 'json',
         headers: {
@@ -404,10 +405,14 @@ class Givekey extends Website {
       logStatus.error(`Error:${response.msg}`);
       return false;
     } catch (error) {
+      const request = error as JQuery.jqXHR;
+      logStatus.error(request?.statusText === 'timeout' ? __('moduleTransport_601') : request?.statusText);
       debug('验证过程出错', {
         error
       });
-      throwError(error as Error, 'Givekey.verify');
+      if (error instanceof Error) {
+        throwError(error, 'Givekey.verify');
+      }
       return false;
     }
   }
@@ -437,9 +442,6 @@ class Givekey extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({
-        text: __('getFailed', 'GiveawayId')
-      });
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {

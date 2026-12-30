@@ -50,12 +50,13 @@ const shouldSyncKey = (name: string, syncHistory: boolean): boolean => {
  * @returns 返回一个 Promise，解析为布尔值，表示操作是否成功
  */
 const setGistData = async (token: string, gistId: string, fileName: string, content: commonObject): Promise<boolean> => {
+  let logStatus: ReturnType<typeof echoLog> | undefined;
   try {
     debug('开始设置Gist数据', {
       gistId,
       fileName
     });
-    const logStatus = echoLog({
+    logStatus = echoLog({
       text: __('settingData')
     });
 
@@ -105,6 +106,7 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
     logStatus.success();
     return true;
   } catch (error) {
+    logStatus?.error();
     debug('设置Gist数据发生错误', {
       error
     });
@@ -135,13 +137,14 @@ const setGistData = async (token: string, gistId: string, fileName: string, cont
  * 成功时返回以 GM 存储键索引的备份对象，失败时返回 false，测试模式下成功返回 true
  */
 const getGistData = async (token: string, gistId: string, fileName: string, test = false): Promise<boolean | commonObject> => {
+  let logStatus: ReturnType<typeof echoLog> | undefined;
   try {
     debug('开始获取Gist数据', {
       gistId,
       fileName,
       test
     });
-    const logStatus = echoLog({
+    logStatus = echoLog({
       text: __('gettingData')
     });
 
@@ -206,6 +209,7 @@ const getGistData = async (token: string, gistId: string, fileName: string, test
       return false;
     }
   } catch (error) {
+    logStatus?.error();
     debug('获取Gist数据发生错误', {
       error
     });

@@ -64,12 +64,12 @@ class FreeRu extends Website {
    * @returns 如果初始化成功返回 true，否则返回 false。
    */
   async init(): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 FreeRu', {
         url: window.location.href
-      });
-      const logStatus = echoLog({
-        text: __('initing')
       });
 
       debug('检测登录状态');
@@ -89,6 +89,7 @@ class FreeRu extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -113,12 +114,12 @@ class FreeRu extends Website {
    * @returns 如果任务分类成功返回 true，否则返回 false。
    */
   async classifyTask(action: string): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
 
       this.tasks = [];
@@ -145,6 +146,7 @@ class FreeRu extends Website {
 
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -167,12 +169,13 @@ class FreeRu extends Website {
    * @returns 如果所有任务成功执行，则返回 true；否则返回 false。
    */
   async extraDoTask(tasks: Record<string, Array<WebsiteTask>>): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       const visitTasks = tasks.visit || [];
       debug('执行额外任务', {
         visitTasks
       });
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('visitingLink')
       });
       const results = await Promise.all(visitTasks.map((task) => {
@@ -185,11 +188,13 @@ class FreeRu extends Website {
         debug('额外任务执行失败', {
           results
         });
+        logStatus.error();
         return false;
       }
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('执行额外任务失败', {
         error
       });
@@ -212,6 +217,7 @@ class FreeRu extends Website {
    * @returns 如果任务验证成功，则返回true；否则返回false
    */
   async verifyTask(): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始验证任务');
       if (!this.initialized && !(await this.init())) {
@@ -219,7 +225,7 @@ class FreeRu extends Website {
         return false;
       }
 
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('giveeClubVerifyNotice')
       });
       const tasks = $('.giveaway-tasks__list button.task-card__button').toArray();
@@ -242,6 +248,7 @@ class FreeRu extends Website {
 
       return false;
     } catch (error) {
+      logStatus?.error();
       debug('验证任务失败', {
         error
       });

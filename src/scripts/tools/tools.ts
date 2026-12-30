@@ -58,6 +58,25 @@ const delay = (time = 1000): Promise<true> => {
 };
 
 /**
+ * 等待站点完成页面更新。检查异常交由调用方处理，超时后停止轮询。
+ *
+ * @param isReady - 页面是否达到预期状态
+ * @param timeout - 最长等待时间，单位为毫秒
+ * @param interval - 相邻两次检查的间隔，单位为毫秒
+ * @returns 页面就绪时返回 true，超时返回 false
+ */
+const waitForPage = async (isReady: () => boolean, timeout = 60000, interval = 500): Promise<boolean> => {
+  const deadline = Date.now() + timeout;
+  do {
+    await delay(interval);
+    if (isReady()) {
+      return true;
+    }
+  } while (Date.now() < deadline);
+  return false;
+};
+
+/**
  * 获取重定向链接
  *
  * @param link - 原始链接
@@ -117,12 +136,13 @@ const getRedirectLink = async (link?: string, redirectOnce = false): Promise<str
  * @returns 访问是否成功
  */
 const visitLink = async (link: string, options?: MonkeyXhrDetails): Promise<boolean> => {
+  let logStatus: ReturnType<typeof echoLog> | undefined;
   try {
     debug('开始访问链接', {
       link,
       options
     });
-    const logStatus = echoLog({
+    logStatus = echoLog({
       type: 'visitingLink',
       text: link
     });
@@ -152,6 +172,7 @@ const visitLink = async (link: string, options?: MonkeyXhrDetails): Promise<bool
     logStatus.error(`${result}:${statusText}(${status})`);
     return false;
   } catch (error) {
+    logStatus?.error();
     throwError(error as Error, 'visitLink');
     return false;
   }
@@ -266,6 +287,7 @@ const getAllLocalStorageAsObjects = (localStorage: Storage): Record<string, stri
 export {
   unique,
   delay,
+  waitForPage,
   getRedirectLink,
   getUrlQuery,
   visitLink,

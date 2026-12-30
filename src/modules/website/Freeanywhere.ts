@@ -99,12 +99,12 @@ class FreeAnyWhere extends Website {
 
   /** 检查登录状态和活动 ID，无法确定活动时停止本次操作。 */
   async init(): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 FreeAnyWhere', {
         url: window.location.href
-      });
-      const logStatus = echoLog({
-        text: __('initing')
       });
 
       debug('检测登录状态');
@@ -138,6 +138,7 @@ class FreeAnyWhere extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -162,12 +163,12 @@ class FreeAnyWhere extends Website {
    * @returns 如果任务分类成功返回 true，否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo' | 'verify'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
 
       // 同一页面内可以切换活动。每批重新核对 ID，并在异步分类前固定本批的历史键。
@@ -275,6 +276,7 @@ class FreeAnyWhere extends Website {
       }
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -590,12 +592,12 @@ class FreeAnyWhere extends Website {
    * @returns 如果访问成功，则返回 true；否则返回 false。
    */
   async #doVisitWebsite(id: string): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('visitingLink')
+    });
     try {
       debug('访问网站任务', {
         id
-      });
-      const logStatus = echoLog({
-        text: __('visitingLink')
       });
 
       const {
@@ -632,6 +634,7 @@ class FreeAnyWhere extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('访问网站失败', {
         error
       });
@@ -657,6 +660,7 @@ class FreeAnyWhere extends Website {
    * @returns 如果成功获取密钥，则返回密钥字符串；如果失败，则返回 false。
    */
   async getKey(initialized?: boolean): Promise<false | string> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始获取密钥', {
         initialized
@@ -666,7 +670,7 @@ class FreeAnyWhere extends Website {
         return false;
       }
 
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('gettingKey')
       });
       if (!this.#getGiveawayId()) {
@@ -705,6 +709,7 @@ class FreeAnyWhere extends Website {
       echoLog({}).success(data.responseText);
       return data.responseText;
     } catch (error) {
+      logStatus?.error();
       debug('获取密钥失败', {
         error
       });
@@ -742,7 +747,7 @@ class FreeAnyWhere extends Website {
       debug('使用普通方式验证任务', {
         task
       });
-      return this.#verifyWithoutExtension(task);
+      return this.#verifyWithoutExtension(task, element);
     } catch (error) {
       debug('验证任务失败', {
         error
@@ -830,7 +835,7 @@ class FreeAnyWhere extends Website {
    * 验证任务的私有异步方法
    *
    * @remarks
-   * 该方法发送一个 HTTP GET 请求以验证指定任务的状态。
+   * 该方法发送一个 HTTP POST 请求以验证指定任务的状态。
    * 首先记录正在验证的任务状态。
    * 如果请求成功且返回的响应中包含任务状态，则记录成功信息并返回 true。
    * 如果请求失败或状态不正确，则记录错误信息并返回 false。
@@ -838,27 +843,20 @@ class FreeAnyWhere extends Website {
    * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
    *
    * @param task - 要验证的任务信息对象。
+   * @param element - 已确定不需要扩展的任务行。
    * @returns 如果任务验证成功，则返回 true；否则返回 false。
    */
-  async #verifyWithoutExtension(task: fawTaskInfo): Promise<boolean> {
+  async #verifyWithoutExtension(task: fawTaskInfo, element: HTMLElement): Promise<boolean> {
+    const row = $(element);
+    const button = row.find('.task-check');
+    const logStatus = echoLog({
+      text: `${__('verifyingTask')}${task.title.trim()}`
+    });
     try {
       debug('验证任务', {
         task
       });
-      const logStatus = echoLog({
-        text: `${__('verifyingTask')}${task.title.trim()}`
-      });
-      // $(".game__content-tasks__task .task-check").on('click', function (event) {
-      // event.preventDefault();
-
-      const $parrent = $(`.game__content-tasks__task[data-id="${task.id}"]`);
-      const extension = $parrent.find('.task-check-extension').length > 0 || $parrent.data('extension');
-
-      if (extension) {
-        return this.#verifyWithExtension(task);
-      }
-
-      $parrent.find('.task-check').addClass('loading');
+      button.addClass('loading');
 
       const {
         result, statusText, status, data
@@ -890,24 +888,23 @@ class FreeAnyWhere extends Website {
           status: data?.status
         });
         logStatus.error(`Error:${data?.statusText}(${data?.status})`);
-        $parrent.removeClass('error');
-        $parrent.removeClass('done');
-        $parrent.find('.task-check').removeClass('loading');
+        row.removeClass('error done');
         return false;
       }
-      $parrent.addClass('done');
-      $parrent.removeClass('error');
-      $parrent.find('.task-check').removeClass('loading');
+      row.addClass('done').removeClass('error');
 
       debug('验证成功');
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('验证任务失败', {
         error
       });
       throwError(error as Error, 'Freeanywhere.verifyWithoutExtension');
       return false;
+    } finally {
+      button.removeClass('loading');
     }
   }
 

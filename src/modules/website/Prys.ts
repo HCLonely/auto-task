@@ -98,11 +98,11 @@ class Prys extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('开始初始化');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if ($('button:contains("Sign")').length > 0) {
         debug('需要登录');
         logStatus.warning(__('needLogin'));
@@ -110,6 +110,7 @@ class Prys extends Website {
       }
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       this.initialized = true;
@@ -117,6 +118,7 @@ class Prys extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -141,12 +143,12 @@ class Prys extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo' | 'verify'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
       if (action === 'undo') {
         debug('恢复已保存的任务信息');
@@ -252,7 +254,6 @@ class Prys extends Website {
 
       await Promise.allSettled(pro);
       debug('任务分类完成');
-      logStatus.success();
       this.tasks = this.uniqueTasks(this.tasks);
       const tasksForUndo = this.uniqueTasks(this.tasks
         .filter((task) => {
@@ -268,8 +269,10 @@ class Prys extends Website {
         console.log('%cAuto-Task[Debug]:', 'color:blue', JSON.stringify(this));
       }
       this.saveUndoHistory(`prysTasks-${this.giveawayId}`, tasksForUndo);
+      logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -320,9 +323,7 @@ class Prys extends Website {
         const status = echoLog({
           text: `${__('verifyingTask')}${taskDes}`
         });
-        pro.push(new Promise((resolve) => {
-          this.#checkStep(id, resolve, status);
-        }));
+        pro.push(this.#checkStep(id, status));
       }
 
       await Promise.all(pro);
@@ -343,7 +344,7 @@ class Prys extends Website {
    * 该方法从当前窗口的查询字符串中提取抽奖ID。
    * 使用正则表达式匹配查询字符串中的 ID 参数。
    * 如果成功匹配到抽奖ID，则将其赋值给实例属性 `giveawayId` 并返回 true。
-   * 如果未能匹配到抽奖ID，则记录错误信息并返回 false。
+   * 如果未能匹配到抽奖ID，则返回 false，由初始化日志显示错误。
    *
    * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
    *
@@ -361,7 +362,6 @@ class Prys extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({}).error(__('getFailed', 'GiveawayId'));
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {
@@ -466,85 +466,68 @@ class Prys extends Website {
    *
    * @remarks
    * 该方法向服务器发送 POST 请求以检查指定步骤的状态。
-   * 如果步骤不是验证码，则更新步骤的状态为"正在检查"。
+   * 请求期间在页面显示检查进度，失败时恢复检查按钮，允许用户重试。
    * 请求成功后，根据返回的 JSON 数据更新步骤的状态。
    * 如果成功，显示成功信息；如果失败，显示错误信息。
    * 如果返回的响应中包含验证码，则调用验证码检查函数。
    * 如果返回的响应中包含奖品信息，则显示奖品信息。
    *
    * @param step - 要检查的步骤标识符。
-   * @param resolve - 处理结果的回调函数。
    * @param status - 日志状态对象，用于记录操作状态。
-   * @param captcha - 可选的验证码响应，默认为 null。
+   * @returns 当本次检查与页面状态更新结束时完成。
    */
-  #checkStep(step: string, resolve: (param?: boolean) => void, status: logStatus, captcha = null) {
+  async #checkStep(step: string, status: logStatus): Promise<void> {
+    const selector = `#check${step}`;
+    const showFailure = (message?: string): void => {
+      status.error(message);
+      $(selector).replaceWith(`<a id="check${step}" href="javascript:checkStep(${step})"><i class="fa fa-question"></i> Check</a>`);
+    };
+
+    let json;
     try {
       debug('开始检查步骤', {
-        step,
-        hasCaptcha: !!captcha
+        step
       });
-      if (step !== 'captcha') {
-        debug('更新步骤状态为检查中');
-        $(`#check${step}`).replaceWith(`<span id="check${step}"><i class="fa fa-refresh fa-spin fa-fw"></i> Checking...</span>`);
-      }
-
-      debug('发送检查请求');
-      $.post('/api/check_step', {
-        step,
-        id: getURLParameter('id'),
-        'g-recaptcha-response': captcha
-      }, (json) => {
-        resolve();
-        debug('收到检查响应', {
-          success: json.success
-        });
-
-        if (step !== 'captcha') {
-          if (json.success) {
-            debug('步骤检查成功');
-            $(`#check${step}`).replaceWith(`<span class="text-success" id="check${step}"><i class="fa fa-check"></i> Success</span>`);
-            status.success();
-          } else {
-            debug('步骤检查失败');
-            $(`#check${step}`).replaceWith(`<a id="check${step}" href="javascript:checkStep(${step})"><i class="fa fa-question"></i> Check</a>`);
-            status.error(json.response?.error || 'Error');
-          }
+      $(selector).replaceWith(`<span id="check${step}"><i class="fa fa-refresh fa-spin fa-fw"></i> Checking...</span>`);
+      json = await $.ajax({
+        url: '/api/check_step',
+        method: 'POST',
+        timeout: 60000,
+        dataType: 'json',
+        data: {
+          step,
+          id: getURLParameter('id'),
+          'g-recaptcha-response': null
         }
-
-        if (!json.response) {
-          return;
-        }
-
-        if (json.response.prize) {
-          debug('获得奖品', {
-            prize: json.response.prize
-          });
-          showAlert('success', `Here is your prize:<h1 role="button" align="middle" style="word-wrap: break-word;">${json.response.prize}</h2>`);
-        }
-
-        if (!json.response.captcha) {
-          return;
-        }
-
-        debug('需要验证码');
-        if (json.success) {
-          showAlert('info', json.response.captcha);
-        } else {
-          showAlert('warning', json.response.captcha);
-        }
-        captchaCheck();
-      }).fail(() => {
-        resolve();
-        debug('请求失败');
-        $(`#check${step}`).replaceWith(`<a id="check${step}" href="javascript:checkStep(${step})"><i class="fa fa-question"></i> Check</a>`);
-        status.error('Error:0');
       });
     } catch (error) {
+      const request = error as JQuery.jqXHR;
+      showFailure(request?.statusText === 'timeout' ? __('moduleTransport_601') : request?.statusText);
       debug('检查步骤失败', {
         error
       });
-      throwError(error as Error, 'prys.checkStep');
-      resolve(false);
+      if (error instanceof Error) {
+        throwError(error, 'Prys.checkStep');
+      }
+      return;
+    }
+
+    if (json?.success) {
+      debug('步骤检查成功');
+      status.success();
+      $(selector).replaceWith(`<span class="text-success" id="check${step}"><i class="fa fa-check"></i> Success</span>`);
+    } else {
+      debug('步骤检查失败');
+      showFailure(json?.response?.error);
+    }
+
+    if (json?.response?.prize) {
+      showAlert('success', `Here is your prize:<h1 role="button" align="middle" style="word-wrap: break-word;">${json.response.prize}</h2>`);
+    }
+    if (json?.response?.captcha) {
+      debug('需要验证码');
+      showAlert(json.success ? 'info' : 'warning', json.response.captcha);
+      captchaCheck();
     }
   }
 }

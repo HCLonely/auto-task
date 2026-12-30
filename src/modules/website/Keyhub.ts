@@ -102,11 +102,11 @@ class Keyhub extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('开始初始化');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if ($('a[href*="/connect/steam"]').length > 0) {
         debug('需要登录 Steam');
         window.open('/connect/steam', '_self');
@@ -115,6 +115,7 @@ class Keyhub extends Website {
       }
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       debug('隐藏 VPN 覆盖层');
@@ -125,6 +126,7 @@ class Keyhub extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -148,12 +150,12 @@ class Keyhub extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
       if (action === 'undo') {
         debug('恢复已保存的任务信息');
@@ -300,6 +302,7 @@ class Keyhub extends Website {
       this.saveUndoHistory(`khTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -359,12 +362,12 @@ class Keyhub extends Website {
    * @returns 如果任务成功执行，则返回 true；否则返回 false。
    */
   async #doScriptTask(data: string): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('doingKeyhubTask')
+    });
     try {
       debug('执行脚本任务', {
         data
-      });
-      const logStatus = echoLog({
-        text: __('doingKeyhubTask')
       });
       const {
         result, statusText, status, data: response
@@ -400,6 +403,7 @@ class Keyhub extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('执行脚本任务失败', {
         error
       });
@@ -471,7 +475,6 @@ class Keyhub extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({}).error(__('getFailed', 'GiveawayId'));
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {

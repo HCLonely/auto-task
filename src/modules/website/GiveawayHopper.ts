@@ -103,11 +103,11 @@ class GiveawayHopper extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   async init(): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 GiveawayHopper');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
 
       const leftKeyResult = await this.#checkLeftKey();
       if (!leftKeyResult) {
@@ -120,6 +120,7 @@ class GiveawayHopper extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -146,16 +147,19 @@ class GiveawayHopper extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo'): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始分类任务', {
         action
       });
       if (!this.giveawayId) {
         debug('未找到抽奖ID，尝试获取');
-        await this.#getGiveawayId();
+        if (!this.#getGiveawayId()) {
+          return false;
+        }
       }
 
-      const logStatus = echoLog({
+      logStatus = echoLog({
         text: __('getTasksInfo')
       });
       if (action === 'undo') {
@@ -294,6 +298,7 @@ class GiveawayHopper extends Website {
       this.saveUndoHistory(`giveawayHopperTasks-${this.giveawayId}`, tasksForUndo);
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('任务分类失败', {
         error
       });
@@ -317,9 +322,11 @@ class GiveawayHopper extends Website {
    * @returns 如果所有任务成功验证，则返回 true；否则返回 false。
    */
   async verifyTask(): Promise<boolean> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始验证任务');
       for (const task of this.rawTasks) {
+        logStatus = undefined;
         if (task.isDone) {
           debug('跳过已完成任务', {
             taskId: task.id
@@ -331,7 +338,7 @@ class GiveawayHopper extends Website {
           taskId: task.id,
           name: task.displayName?.replace(':target', task.targetName) || task.name
         });
-        const logStatus = echoLog({
+        logStatus = echoLog({
           text: `${__('verifyingTask')}[${task.displayName?.replace(':target', task.targetName) || task.name}]`
         });
 
@@ -360,6 +367,7 @@ class GiveawayHopper extends Website {
       debug('所有任务验证完成');
       return true;
     } catch (error) {
+      logStatus?.error();
       debug('任务验证失败', {
         error
       });
@@ -527,9 +535,7 @@ class GiveawayHopper extends Website {
       const giveawayId = window.location.pathname.split('/').at(-1);
       if (!giveawayId) {
         debug('获取抽奖ID失败');
-        echoLog({
-          text: __('getFailed', 'GiveawayId')
-        });
+        echoLog({}).error(__('getFailed', 'GiveawayId'));
         return false;
       }
 

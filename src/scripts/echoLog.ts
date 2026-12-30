@@ -66,7 +66,8 @@ const inferStatus = (content: string): StatusKind => {
   };
   for (const [kind, keys] of Object.entries(resultKeys)) {
     for (const key of keys) {
-      const pattern = __(key).split(/%\d+/)
+      // 结果文案可带一个对象名。保留占位符，否则翻译会先将它替换为空串。
+      const pattern = __(key, '%0').split(/%\d+/)
         .map((part) => {
           return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         })
@@ -170,7 +171,7 @@ const generateLink = (url: string, text: string): string => {
  * @returns jQuery元素
  */
 const createBaseElement = (content: string): JQuery => {
-  return $(`<li>${content}<font class="log-status"></font></li>`).addClass('card-text');
+  return $(`<li>${content}</li>`);
 };
 
 /**
@@ -460,12 +461,13 @@ const createSpecialElement = (type: string, text?: string, html?: string, id?: s
  *
  * @remarks
  * 解构参数包含：type（操作或数据类型）、text（待处理的文本）、html（待解析或显示的 HTML 内容）、id（目标标识）、before（执行前的状态或前置处理函数）。
+ * 静态通知可设置 `showStatus: false`，跳过任务状态推断和状态图标。
  *
  * @returns 日志状态对象
  */
 const echoLog = ({
-  type, text, html, id, before
-}: { type?: string, text?: string, html?: string, id?: string, before?: string }): logStatus => {
+  type, text, html, id, before, showStatus = true
+}: { type?: string, text?: string, html?: string, id?: string, before?: string, showStatus?: boolean }): logStatus => {
   const emptyStatus: logStatus = {
     /**
      * 设置操作前置处理器。
@@ -547,20 +549,21 @@ const echoLog = ({
     if (!ele.length) {
       ele = createBaseElement('');
     }
-    // HTML logs may not supply a status node; keep their original content intact.
     ele = ele.map((_, node) => {
       return (node.nodeType === 1 ? node : $('<li>').append(node)[0]);
     });
-    ele.each((_, node) => {
+    // 列表容器只承载条目，前缀和任务状态都属于日志行。
+    const rows = ele.not('ol, ul');
+    const statusRows = showStatus ? rows : $();
+    statusRows.each((_, node) => {
       const row = $(node);
       if (!row.find('font.log-status').length) {
         row.append('<font class="log-status"></font>');
       }
     });
-    const font = ele.find('font.log-status');
-    const indicators = $('<span class="log-status-icon" role="img"></span>');
-    ele.append(indicators);
-    const icons = ele.children('.log-status-icon');
+    const font = statusRows.find('font.log-status');
+    statusRows.append('<span class="log-status-icon" role="img"></span>');
+    const icons = statusRows.children('.log-status-icon');
     /**
      * 更新当前状态。
      *
@@ -572,7 +575,7 @@ const echoLog = ({
         .attr('title', __(STATUS_LABELS[kind]))
         .text(STATUS_ICONS[kind]);
     };
-    ele.each((_, node) => {
+    statusRows.each((_, node) => {
       const row = $(node);
       const initialStatus = (type === 'whiteList' || type === 'globalOptionsSkip' || row.is('.warning') || row.find('.warning').length) ? 'warning' :
         ((row.is('.error') || row.find('.error').length) ? 'error' :
@@ -586,12 +589,12 @@ const echoLog = ({
      * @param prefix - 生成内容使用的前缀；默认值为 `'[AutoTask]'`。
      */
     const setBefore = (prefix = '[AutoTask]'): void => {
-      ele.children('.before-icon, .before').remove();
+      rows.children('.before-icon, .before').remove();
       if (prefix in ICONS) {
         const base64Svg = btoa(ICONS[prefix as IconKeys]);
-        ele.prepend(`<font class="before-icon" style="background-image: url('data:image/svg+xml;base64,${base64Svg}')"></font>`);
+        rows.prepend(`<font class="before-icon" style="background-image: url('data:image/svg+xml;base64,${base64Svg}')"></font>`);
       } else {
-        ele.prepend(`<font class="before">${prefix}</font>`);
+        rows.prepend(`<font class="before">${prefix}</font>`);
       }
     };
     setBefore(before || undefined);

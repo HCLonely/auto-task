@@ -185,6 +185,7 @@ class OpiumPulses {
    * @returns 无返回值。
    */
   async #toggleTask(type: 'FREE' | 'points'): Promise<void> {
+    let logStatus: ReturnType<typeof echoLog> | undefined;
     try {
       debug('开始切换任务', {
         type
@@ -195,6 +196,7 @@ class OpiumPulses {
       });
 
       for (const item of items) {
+        logStatus = undefined;
         const pointsText = $(item).find('.giveaways-page-item-header-points')
           .text();
         const needPoints = parseInt(pointsText.match(/[\d]+/gim)?.[0] || '999999', 10);
@@ -229,7 +231,7 @@ class OpiumPulses {
           }
         }
 
-        const logStatus = echoLog({
+        logStatus = echoLog({
           text: `${__('joiningLottery')}<a href="${$(item).find('a.giveaways-page-item-img-btn-more')
             .attr('href')}" target="_blank">${name}</a>...`
         });
@@ -321,9 +323,11 @@ class OpiumPulses {
       }
       debug('任务处理完成');
       echoLog({
+        showStatus: false,
         text: '-----END-----'
       });
     } catch (error) {
+      logStatus?.error();
       debug('切换任务失败', {
         error
       });

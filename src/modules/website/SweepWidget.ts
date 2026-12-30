@@ -11,7 +11,7 @@ import throwError from '../../scripts/tools/throwError';
 import echoLog from '../../scripts/echoLog';
 import __ from '../../scripts/tools/i18n';
 import Website from './Website';
-import { delay } from '../../scripts/tools/tools';
+import { delay, waitForPage } from '../../scripts/tools/tools';
 import { debug } from '../../scripts/tools/debug';
 
 interface options {
@@ -100,11 +100,11 @@ class SweepWidget extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('开始初始化');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
       if (!this.#checkLogin()) {
         debug('需要登录');
         logStatus.warning(__('needLogin'));
@@ -112,6 +112,7 @@ class SweepWidget extends Website {
       }
       if (!this.#getGiveawayId()) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
       this.initialized = true;
@@ -119,6 +120,7 @@ class SweepWidget extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -174,6 +176,9 @@ class SweepWidget extends Website {
   }
 
   async #doTask(): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('SweepWidgetNotice')
+    });
     try {
       debug('开始执行任务');
       if ($('#unlock_rewards_main_wrapper').length === 0) {
@@ -194,16 +199,16 @@ class SweepWidget extends Website {
           debug('点击登录按钮');
           $('#sw_login_button')[0].click();
         }
-        const isEntered = await this.#checkEnter();
+        const isEntered = await waitForPage(() => {
+          return $('#unlock_rewards_main_wrapper').length > 0;
+        });
         if (!isEntered) {
-          debug('进入抽奖失败');
+          debug('等待进入抽奖超时');
+          logStatus.error(__('moduleReason_GFF_TIMEOUT'));
           return false;
         }
       }
 
-      const logStatus = echoLog({
-        text: __('SweepWidgetNotice')
-      });
       const tasks = $('#sw_inner_entry_methods_l2_wrapper>div.sw_entry');
       debug('找到任务列表', {
         count: tasks.length
@@ -248,7 +253,14 @@ class SweepWidget extends Website {
 
         debug('点击验证按钮');
         $task.find('input.sw_verify').removeAttr('disabled')[0]?.click();
-        await this.#checkFinish($task);
+        const isCompleted = await waitForPage(() => {
+          return $task.find('i.fa-check:visible').length > 0 || $task.find('.sw_entry_input:visible').length === 0;
+        });
+        if (!isCompleted) {
+          debug('等待任务验证超时');
+          logStatus.error(__('moduleReason_GFF_TIMEOUT'));
+          return false;
+        }
         const randomDelay = parseInt(`${(Math.random() * (3000 - 1000 + 1)) + 1000}`, 10);
         debug('等待随机延迟', {
           delay: randomDelay
@@ -260,6 +272,7 @@ class SweepWidget extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('执行任务失败', {
         error
       });
@@ -305,7 +318,7 @@ class SweepWidget extends Website {
    * 该方法从当前窗口的URL中提取抽奖ID。
    * 使用正则表达式匹配URL中的抽奖ID部分。
    * 如果成功匹配到抽奖ID，则将其赋值给实例属性 `giveawayId` 并返回 true。
-   * 如果未能匹配到抽奖ID，则记录错误信息并返回 false。
+   * 如果未能匹配到抽奖ID，则返回 false，由初始化日志显示错误。
    *
    * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
    *
@@ -317,9 +330,6 @@ class SweepWidget extends Website {
       const giveawayId = window.location.href.match(/\/view\/([\d]+)/)?.[1];
       if (!giveawayId) {
         debug('获取抽奖ID失败');
-        echoLog({
-          text: __('getFailed', 'GiveawayId')
-        });
         return false;
       }
 
@@ -333,89 +343,6 @@ class SweepWidget extends Website {
         error
       });
       throwError(error as Error, 'SweepWidget.getGiveawayId');
-      return false;
-    }
-  }
-
-  /**
-   * 检查用户是否已进入抽奖的私有异步方法
-   *
-   * @remarks
-   * 该方法使用定时器检查页面状态：
-   * 1. 每500毫秒检查一次解锁奖励的主包装器
-   * 2. 使用提前返回模式：
-   *    - 如果主包装器不存在，直接返回继续等待
-   *    - 一旦检测到主包装器，立即清除定时器并返回成功
-   * 3. 如果发生错误，记录错误并返回 false
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @returns 如果用户已进入抽奖，则返回 true；否则返回 false。
-   */
-  async #checkEnter(): Promise<boolean> {
-    try {
-      debug('开始检查是否进入抽奖');
-      return new Promise((resolve) => {
-        const checker = setInterval(() => {
-          if ($('#unlock_rewards_main_wrapper').length === 0) {
-            debug('等待进入抽奖...');
-            return;
-          }
-
-          debug('成功进入抽奖');
-          clearInterval(checker);
-          resolve(true);
-        }, 500);
-      });
-    } catch (error) {
-      debug('检查进入抽奖失败', {
-        error
-      });
-      throwError(error as Error, 'SweepWidget.checkEnter');
-      return false;
-    }
-  }
-
-  /**
-   * 检查任务完成状态的私有异步方法
-   *
-   * @remarks
-   * 该方法使用定时器检查任务状态：
-   * 1. 每500毫秒检查一次任务状态
-   * 2. 使用提前返回模式，如果任务未完成则继续等待
-   * 3. 任务完成的判断条件：
-   *    - 检查图标可见
-   *    - 或输入框不可见
-   * 4. 满足完成条件时，清除定时器并返回成功
-   *
-   * 已捕获的异常通过失败返回值交付，不会从对应的 catch 分支继续抛出。
-   *
-   * @param $task - 要检查的任务元素。
-   * @returns 如果任务完成，则返回 true；否则返回 false。
-   */
-  async #checkFinish($task: JQuery): Promise<boolean> {
-    try {
-      debug('开始检查任务完成状态');
-      return new Promise((resolve) => {
-        const checker = setInterval(() => {
-          const isCompleted = $task.find('i.fa-check:visible').length > 0 ||
-              $task.find('.sw_entry_input:visible').length === 0;
-
-          if (!isCompleted) {
-            debug('等待任务完成...');
-            return;
-          }
-
-          debug('任务完成');
-          clearInterval(checker);
-          resolve(true);
-        }, 500);
-      });
-    } catch (error) {
-      debug('检查任务完成状态失败', {
-        error
-      });
-      throwError(error as Error, 'SweepWidget.checkFinish');
       return false;
     }
   }

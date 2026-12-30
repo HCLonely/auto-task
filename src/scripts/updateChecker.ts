@@ -167,6 +167,20 @@ const hasNewVersion = (currentVersion: string, remoteVersion: string): boolean =
 };
 
 /**
+ * 显示已加载的更新通知和变更列表。
+ *
+ * @param html - 更新日志的 HTML 内容
+ */
+const echoUpdateLog = (html: string): void => {
+  const { font } = echoLog({
+    html,
+    showStatus: false
+  });
+  // 兼容忽略 showStatus 的 v6.0.1 日志模块，仅清理本条日志的加载图标。
+  font?.siblings('.log-status-icon[data-status="loading"]').remove();
+};
+
+/**
  * 显示更新信息
  *
  * @remarks
@@ -187,9 +201,7 @@ const showUpdateInfo = (packageData: PackageJson, currentVersion: string, update
     debug('发现新版本，显示更新通知', {
       scriptUrl
     });
-    echoLog({
-      html: `<li><font>${__('newVersionNotice', packageData.version, scriptUrl)}</font></li>`
-    });
+    echoUpdateLog(`<li><font>${__('newVersionNotice', packageData.version, scriptUrl)}</font></li>`);
 
     const changeList = packageData.change?.map((change) => {
       return `<li>${change}</li>`;
@@ -197,9 +209,7 @@ const showUpdateInfo = (packageData: PackageJson, currentVersion: string, update
     debug('显示更新日志', {
       changeListLength: packageData.change?.length
     });
-    echoLog({
-      html: `<li>${__('updateText', packageData.version)}</li><ol class="update-text">${changeList}<li>${__('updateHistory')}</li></ol>`
-    });
+    echoUpdateLog(`<li>${__('updateText', packageData.version)}</li><ol class="update-text">${changeList}<li>${__('updateHistory')}</li></ol>`);
   } else {
     debug('当前已是最新版本');
   }

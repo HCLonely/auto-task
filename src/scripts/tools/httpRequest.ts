@@ -31,9 +31,7 @@ interface Headers {
  * @returns 解析后的头部对象
  */
 const parseHeaders = (headerString?: string): Headers => {
-  debug('开始解析HTTP头', {
-    headerString
-  });
+  debug('开始解析HTTP头');
   const headers: Headers = {};
   if (!headerString) {
     debug('HTTP头为空，返回空对象');
@@ -58,9 +56,7 @@ const parseHeaders = (headerString?: string): Headers => {
     headers['set-cookie'] = [headers['set-cookie'] as string];
   }
 
-  debug('HTTP头解析完成', {
-    headers
-  });
+  debug('HTTP头解析完成');
   return headers;
 };
 
@@ -84,9 +80,7 @@ const processResponse = (data: any, options: httpRequestOptions): void => {
   data.responseHeadersText = data.responseHeaders;
   data.responseHeaders = headers;
   data.finalUrl = headers.location || data.finalUrl;
-  debug('响应头处理完成', {
-    finalUrl: data.finalUrl
-  });
+  debug('响应头处理完成');
 
   if (options.responseType === 'json' && data?.response && typeof data.response !== 'object') {
     debug('尝试解析JSON响应');
@@ -123,7 +117,6 @@ const processResponse = (data: any, options: httpRequestOptions): void => {
  */
 const httpRequest = async (options: httpRequestOptions, times = 0): Promise<httpResponse> => {
   debug('开始HTTP请求', {
-    url: options.url,
     method: options.method,
     retryTimes: times
   });
@@ -131,6 +124,8 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
     console.trace('%cAuto-Task[Trace]:', 'color:blue');
   }
   try {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let missingCallback = false;
     const result = await new Promise<httpResponse>((resolve) => {
       const requestObj: httpRequestOptions = {
         fetch: true,
@@ -141,9 +136,6 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
          * @param data - 待处理的数据。
          */
         ontimeout: (data) => {
-          debug('请求超时', {
-            url: options.url
-          });
           resolve({
             result: 'Error',
             statusText: 'Timeout',
@@ -156,9 +148,6 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
          * 处理请求中止事件。
          */
         onabort: () => {
-          debug('请求被中止', {
-            url: options.url
-          });
           resolve({
             result: 'Error',
             statusText: 'Aborted',
@@ -173,10 +162,6 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
          * @param data - 待处理的数据。
          */
         onerror: (data) => {
-          debug('请求发生错误', {
-            url: options.url,
-            error: data
-          });
           resolve({
             result: 'Error',
             statusText: 'Error',
@@ -191,11 +176,6 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
          * @param data - 待处理的数据。
          */
         onload: (data) => {
-          debug('请求加载完成', {
-            url: options.url,
-            status: data.status
-          });
-          processResponse(data, options);
           resolve({
             result: 'Success',
             statusText: 'Load',
@@ -208,16 +188,38 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
         responseType: options.dataType || options.responseType
       };
 
-      debug('发送请求', {
-        requestObj
-      });
       // @ts-ignore
-      GM_xmlhttpRequest(requestObj);
+      const request = GM_xmlhttpRequest(requestObj);
+      // 优先等待管理器的原生超时事件。没有任何回调时也要结束等待，避免重复提交结果未知的请求。
+      if (requestObj.timeout && requestObj.timeout > 0) {
+        timer = setTimeout(() => {
+          missingCallback = true;
+          resolve({
+            result: 'Error',
+            statusText: 'Timeout',
+            status: 601,
+            options
+          });
+          try {
+            request?.abort?.();
+          } catch {
+            debug('超时请求无法中止');
+          }
+        }, requestObj.timeout + 1000);
+      }
+    }).finally(() => {
+      clearTimeout(timer);
     });
-    if (window.DEBUG) {
-      console.log('%cAuto-Task[httpRequest]:', 'color:blue', result);
+    // 回调只交付结果。解析异常在此处由外层 catch 处理，避免请求一直等待或重复提交。
+    if (result.status === 600) {
+      processResponse(result.data, options);
     }
-    if (result.status !== 600 && times < 2) {
+    debug('收到HTTP请求结果', {
+      status: result.status,
+      statusText: result.statusText,
+      httpStatus: result.data?.status
+    });
+    if (result.status !== 600 && !missingCallback && times < 2) {
       debug('请求失败，准备重试', {
         status: result.status,
         retryTimes: times + 1
@@ -230,13 +232,7 @@ const httpRequest = async (options: httpRequestOptions, times = 0): Promise<http
     });
     return result;
   } catch (error) {
-    debug('请求发生JavaScript错误', {
-      error
-    });
-    console.log('%cAuto-Task[httpRequest]:', 'color:red', JSON.stringify({
-      errorMsg: error,
-      options
-    }));
+    debug('请求发生JavaScript错误');
     throwError(error as Error, 'httpRequest');
     return {
       result: 'JsError',

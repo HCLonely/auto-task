@@ -117,11 +117,11 @@ class GiveawaySu extends Website {
    * @returns 如果初始化成功，则返回 true；否则返回 false。
    */
   init(): boolean {
+    const logStatus = echoLog({
+      text: __('initing')
+    });
     try {
       debug('初始化 GiveawaySu');
-      const logStatus = echoLog({
-        text: __('initing')
-      });
 
       if ($('a.steam-login').length > 0) {
         debug('发现未登录状态，重定向到 Steam 登录');
@@ -133,6 +133,7 @@ class GiveawaySu extends Website {
       const giveawayIdResult = this.#getGiveawayId();
       if (!giveawayIdResult) {
         debug('获取抽奖ID失败');
+        logStatus.error(__('getFailed', 'GiveawayId'));
         return false;
       }
 
@@ -141,6 +142,7 @@ class GiveawaySu extends Website {
       logStatus.success();
       return true;
     } catch (error) {
+      logStatus.error();
       debug('初始化失败', {
         error
       });
@@ -164,12 +166,12 @@ class GiveawaySu extends Website {
    * @returns 如果任务分类成功，则返回 true；否则返回 false。
    */
   async classifyTask(action: 'do' | 'undo'): Promise<boolean> {
+    const logStatus = echoLog({
+      text: __('getTasksInfo')
+    });
     try {
       debug('开始分类任务', {
         action
-      });
-      const logStatus = echoLog({
-        text: __('getTasksInfo')
       });
 
       if (action === 'undo') {
@@ -291,6 +293,7 @@ class GiveawaySu extends Website {
 
       return true;
     } catch (error) {
+      logStatus.error();
       debug('任务分类失败', {
         error
       });
@@ -619,9 +622,6 @@ class GiveawaySu extends Website {
         return true;
       }
       debug('获取抽奖ID失败');
-      echoLog({
-        text: __('getFailed', 'GiveawayId')
-      });
       return false;
     } catch (error) {
       debug('获取抽奖ID出错', {

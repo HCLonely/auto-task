@@ -5,6 +5,17 @@ lang: zh-CN
 
 ## V6.0
 
+### V6.0.2
+
+[Release](https://github.com/HCLonely/auto-task/releases/tag/v6.0.2)
+
+- 修复检测到新版本后，更新提示、版本更新标题和更新列表底部一直显示加载动画的问题。
+- 修复部分站点获取活动 ID 失败后，日志仍显示“正在初始化”的问题。现在会在原日志行显示失败原因。
+- 修复访问链接、验证任务或同步 Gist 数据失败后，日志仍显示加载动画的问题。
+- 修复社交任务结束后因延迟收到进度消息而再次显示加载动画的问题。
+- 为 Gleam 页面同步、SweepWidget 登录和任务验证等操作增加超时提示。
+- 修复 OpiumPulses 任务结束分隔线和部分带有任务名称的错误提示被误标为加载中的问题。
+
 ### V6.0.1
 
 [Release](https://github.com/HCLonely/auto-task/releases/tag/v6.0.1)
